@@ -1,0 +1,782 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Control tower — agent-run 4PL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{--bg:#FAFAF9;--panel:#FFFFFF;--soft:#F5F5F4;--ink:#1C1917;--mute:#57534E;--faint:#A8A29E;--line:#E7E5E4;--amber:#B45309;--amberbg:#FFFBEB;--amberln:#FDE68A;--blue:#1D4ED8;--bluebg:#EFF6FF;--green:#15803D;--greenbg:#F0FDF4;--red:#B91C1C}
+@media(prefers-color-scheme:dark){:root{--bg:#1A1715;--panel:#221E1C;--soft:#2A2522;--ink:#F5F3F1;--mute:#C3BDB8;--faint:#8A827C;--line:#38322E;--amber:#E0963D;--amberbg:#2E2419;--amberln:#5A4524;--blue:#8AAEF2;--bluebg:#1E2533;--green:#6DBF8B;--greenbg:#1B2A20;--red:#E07A7A}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;font-size:14px}
+.app{display:flex;min-height:100vh}
+.side{width:216px;flex:none;padding:24px 16px;border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;gap:18px;position:sticky;top:0;height:100vh;overflow:auto}
+.side .ttl{font-size:15px;font-weight:600;letter-spacing:-.01em}
+.side .sub{font-size:12px;color:var(--faint);margin-top:3px}
+.nav{display:flex;flex-direction:column;gap:1px}
+.nav a{font-size:13px;padding:7px 10px;border-radius:6px;color:var(--mute);display:flex;justify-content:space-between;align-items:center;gap:8px;text-decoration:none;cursor:pointer}
+.nav a:hover{background:var(--soft)}
+.nav a.on{font-weight:500;background:var(--bluebg);color:var(--blue)}
+.nav .cnt{font-weight:700;background:var(--blue);color:var(--panel);border-radius:10px;min-width:19px;text-align:center;padding:1px 6px;font-size:11px}
+.nav .cnt.a{background:var(--amber)}
+.nav .pill{font-size:10px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--faint);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+.side .foot{margin-top:auto;font-size:11px;color:var(--faint);line-height:1.6}
+.main{flex:1;min-width:0;padding:26px 30px 70px;max-width:1140px;display:flex;flex-direction:column;gap:15px}
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:24px;flex-wrap:wrap}
+.eyebrow{font-size:12px;color:var(--faint)}
+h1{margin:4px 0 0;font-size:24px;font-weight:600;letter-spacing:-.02em}
+.lede{font-size:13px;color:var(--mute);margin-top:5px;max-width:52em;line-height:1.55}
+.lab{font-size:11px;font-weight:600;color:var(--faint);letter-spacing:.06em;text-transform:uppercase}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:16px 18px}
+.row3{display:flex;gap:12px;flex-wrap:wrap}
+.tile{flex:1;min-width:150px;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:13px 16px}
+.tile .n{font-size:26px;font-weight:600;letter-spacing:-.02em;margin-top:3px;font-variant-numeric:tabular-nums}
+.tile .n.g{color:var(--green)}
+.tile .n.a{color:var(--amber)}
+.tile .n.r{color:var(--red)}
+.tile .d{font-size:12px;color:var(--faint);margin-top:2px}
+textarea,input,select{width:100%;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:9px 11px}
+textarea{min-height:54px;resize:vertical;margin-top:7px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.55}
+textarea:focus,input:focus,select:focus{outline:2px solid var(--blue);outline-offset:-1px}
+.btn{font:inherit;font-size:13px;font-weight:500;padding:9px 17px;border-radius:7px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);cursor:pointer}
+.btn.sec{border-color:var(--line);background:var(--panel);color:var(--ink);font-weight:400}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:13px;align-items:center}
+.say{font-size:12.5px;color:var(--mute)}
+.err{font-size:12.5px;color:var(--amber)}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;background:var(--panel);border:1px solid var(--line);border-radius:9px}
+th{text-align:left;font-size:12px;font-weight:600;color:var(--mute);background:var(--soft);padding:10px 8px;border-bottom:1px solid var(--line)}
+th:first-child{padding-left:14px;border-top-left-radius:8px}
+th:last-child{padding-right:14px;border-top-right-radius:8px}
+td{padding:9px 8px;border-top:1px solid var(--soft);vertical-align:top;line-height:1.5}
+td:first-child{padding-left:14px}
+td:last-child{padding-right:14px}
+tbody tr:first-child td{border-top:0}
+tbody tr:last-child td:first-child{border-bottom-left-radius:8px}
+tbody tr:last-child td:last-child{border-bottom-right-radius:8px}
+tbody tr.warm td{background:var(--amberbg)}
+.card>table{border:0;border-radius:0;margin:10px -18px -16px;width:calc(100% + 36px)}
+.card>table th:first-child,.card>table td:first-child{padding-left:18px}
+.card>table th:last-child,.card>table td:last-child{padding-right:18px}
+.card>table th{border-top:1px solid var(--line)}
+.card>table th:first-child,.card>table th:last-child{border-radius:0}
+.card>table tbody tr:last-child td{border-radius:0}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.badge{display:inline-block;font-size:11px;font-weight:600;padding:3px 7px;border-radius:4px;white-space:nowrap}
+.badge.g{background:var(--greenbg);color:var(--green)}
+.badge.a{background:var(--amberbg);color:var(--amber)}
+.badge.n{background:var(--soft);color:var(--mute)}
+.badge.b{background:var(--bluebg);color:var(--blue)}
+.empty{border:1px dashed var(--line);border-radius:9px;padding:22px 18px;color:var(--mute);font-size:13px;line-height:1.6}
+.note{font-size:12px;color:var(--faint);line-height:1.6}
+.ladder{display:flex;gap:4px;margin-top:9px;flex-wrap:wrap}
+.rung{width:25px;height:25px;border-radius:6px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:var(--faint);background:var(--panel);font-variant-numeric:tabular-nums}
+.rung.hot{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.rung.safety{background:var(--amber);border-color:var(--amber);color:var(--panel)}
+.steplist{margin-top:11px;display:flex;flex-direction:column;gap:6px}
+.steprow{display:flex;gap:10px;font-size:12.5px;line-height:1.55}
+.steprow .sn{font-weight:700;flex:none;min-width:46px;font-variant-numeric:tabular-nums}
+.steprow .st{opacity:.84}
+.box{background:var(--soft);border-radius:8px;padding:13px 15px;margin-top:13px}
+.verdict{border-radius:9px;border:1px solid var(--line);overflow:hidden;background:var(--panel)}
+.vhead{padding:14px 18px;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line)}
+.vhead.g{background:var(--greenbg)}.vhead.a{background:var(--amberbg)}
+.vtitle{font-size:16px;font-weight:600;letter-spacing:-.01em;line-height:1.35}
+.vmeta{font-size:11.5px;color:var(--mute);margin-top:2px}
+.vbody{padding:17px 18px}
+.cols{display:flex;gap:26px;flex-wrap:wrap}
+.cols>div{flex:1;min-width:215px}
+.cols .v{font-size:13px;line-height:1.55;margin-top:6px;opacity:.88}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+.chip{font:inherit;font-size:12px;color:var(--mute);background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:5px 11px;cursor:pointer}
+.chip:hover{color:var(--ink);border-color:var(--faint)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.seg button{font:inherit;font-size:12.5px;padding:6px 15px;border:0;background:var(--panel);color:var(--mute);cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:500}
+.toggles{display:flex;gap:22px;flex-wrap:wrap;margin-top:13px}
+.tg .q{font-size:12.5px;color:var(--mute);margin-bottom:6px;max-width:30em}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+@media(max-width:900px){.grid3{grid-template-columns:1fr}}
+.opt{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:17px;display:flex;flex-direction:column;gap:10px}
+.opt.rec{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.opt .n{font-size:15px;font-weight:600;margin-top:8px;line-height:1.35}
+.opt .cost{font-size:18px;font-weight:600;letter-spacing:-.02em}
+.opt .d{font-size:12.5px;color:var(--mute);line-height:1.5;border-top:1px solid var(--soft);padding-top:9px}
+.opt button{font:inherit;font-size:13px;font-weight:500;padding:9px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;margin-top:auto}
+.opt.rec button{border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.bar{height:7px;border-radius:4px;background:var(--soft);overflow:hidden;margin-top:7px}
+.bar i{display:block;height:100%;background:var(--green)}
+.bar i.a{background:var(--amber)}
+pre.out{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:13px;font-size:12px;line-height:1.55;overflow:auto;max-height:240px;white-space:pre-wrap;margin-top:12px;font-family:ui-monospace,Menlo,Consolas,monospace}
+@media(max-width:820px){.app{flex-direction:column}.side{width:auto;height:auto;position:static;border-right:0;border-bottom:1px solid var(--line)}.main{padding:20px 16px 50px}}
+@media (prefers-reduced-motion:no-preference){.main>*{animation:in .26s ease}}
+@keyframes in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav class="side">
+    <div><div class="ttl">Control tower</div><div class="sub" id="client">No client loaded</div></div>
+    <div class="nav" id="nav"></div>
+    <div class="foot">Agent supervised by<br>I. Chua<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">Nothing you paste leaves this browser. Events, rules and the log are held on this device only, and clearing the queue clears them.</div></div>
+  </nav>
+  <main class="main" id="main" aria-live="polite"></main>
+</div>
+<script>
+const RULES = [
+ {ref:"E-01",t:"ETA change beyond the agreed tolerance",k:["eta change","eta slipped","eta","late","delayed","transit time","tolerance","inside tolerance","beyond tolerance","flagged delayed"],d:"Any ETA change putting a committed date at risk is an exception. Confirm with the carrier, revise the plan, assess the impact.",e:"A committed date is at risk",r:"Exception raised; customer informed with the revised ETA"},
+ {ref:"E-02",t:"ETA improves beyond the receiving slot",k:["early arrival","arriving early","ahead of schedule","re-slot","inbound slot","storage cost"],d:"Treat it as a divergence from plan. Propose a re-slot; the site and the customer agree it.",e:"Storage cost cannot be avoided",r:"Exception raised; receiving site and customer informed"},
+ {ref:"E-03",t:"Shipment held at customs",k:["held at customs","customs hold","customs","hs code","classification","customs clearance","inspection"],d:"Cost every compliant route and send the options with a deadline. No cost is accepted without approval.",e:"Any cost acceptance, or free time close to expiry as the tariff or service contract defines it",r:"Options, cost of each and a decision deadline sent to the customer"},
+ {ref:"E-04",t:"Document discrepancy",k:["document discrepancy","documentation error","bill of lading","packing list","wrong document","missing document"],d:"Correct at source and confirm with the broker before submission.",e:"Correction not possible before cut-off",r:"Exception raised; customer informed"},
+ {ref:"E-05",t:"Temperature or condition excursion",k:["temperature excursion","cold chain","reefer","excursion","out of specification"],d:"Secure the data log, stop further movement, notify the quality contact. Protecting the goods does not wait for cost approval.",e:"Always",r:"Full excursion record to the customer the same day"},
+ {ref:"E-06",t:"Missed cut-off or rolled booking",k:["missed cut-off","rolled booking","cut-off","rolled","re-book","rebook"],d:"Confirm with the customer before re-booking.",e:"Re-booking needs premium freight or a mode change",r:"Exception raised; customer informed"},
+ {ref:"E-07",t:"Short ship from supplier",k:["short ship","short shipped","partial shipment","balance quantity","under-delivered"],d:"Calculate cover and send the options with freight and cover impact. Confirm before releasing or holding.",e:"Always, where cover is affected",r:"Options with freight and cover impact sent to the customer"},
+ {ref:"E-08",t:"Non-delivery or unsigned proof of delivery",k:["proof of delivery","unsigned pod","non-delivery","not arrived","nothing arrived","pod","unsigned"],d:"Trace to the last independent scan before any claim opens. An unsigned POD is not evidence of delivery.",e:"Trace inconclusive within the window the agreement names",r:"Investigation opened, ownership named, root cause analysis requested from the carrier"},
+ {ref:"E-09",t:"Damage or loss",k:["damage","damaged","cargo loss","loss claim","goods lost","broken","arrived damaged","cargo damaged","damage report","visibly damaged"],d:"Customer accountable throughout. The tower files and gathers the evidence.",e:"Claim contested",r:"Claim record and root cause analysis to the customer"},
+ {ref:"E-10",t:"Carrier performance below the agreed threshold",k:["carrier performance","on-time delivery","on-time","otd","service level","control lane"],d:"Verify against a control lane, then act within the agreement. Where re-tender is not covered, propose the change and have the customer confirm it before making it.",e:"The number of consecutive measured periods the agreement names",r:"Performance record and notice copied to the customer"},
+ {ref:"E-11",t:"Mass false exceptions or a data quality event",k:["false exceptions","data quality","duplicate exceptions","feed error","mass exceptions","spurious","reporting method","physically changed","fired at once","data correction"],d:"Identify the source and correct the rule. Never suppress silently. Any reduction in visibility is the customer's to accept.",e:"Always, where customer-visible events are affected",r:"Data quality finding issued with the count and the cause"},
+ {ref:"E-12",t:"Forecast disruption: strike, closure, weather",k:["strike","port closure","typhoon","severe weather","congestion","announced disruption","announced","strike announced","closure"],d:"Identify exposed shipments, cost the alternatives, send with a deadline. The customer decides to re-route or hold.",e:"Always",r:"Exposure list, options, cost of each and a decision deadline"},
+ {ref:"E-13",t:"Customer contacts the tower directly",k:["contacted directly","emailed directly","direct approach","bypassed the channel","agreed channel","went around","directly","planner","bypass","bypassed"],d:"Escalate the approach, re-route it to the agreed channel, then test whether the procedure needs updating.",e:"On every direct approach, not only once bypassing becomes repeated",r:"The escalation, the action taken, and any gap found"},
+ {ref:"E-14",t:"Exception resolved locally without reporting",k:["resolved locally","not reported","local market resolved","closed locally","did not report","market team","without reporting","local record"],d:"Close against the local record and log the reporting gap.",e:"Recurring in the same market",r:"Gap raised at the market review"},
+ {ref:"E-15",t:"Demurrage or detention clock started",k:["demurrage","detention","free time","dwell time","clock started"],d:"Identify the cause and act on the fastest route to release. Confirm before letting the clock run.",e:"Free time close to expiry as the tariff or service contract defines it",r:"Clock, daily rate and options sent to the customer"},
+ {ref:"E-16",t:"Premium freight or mode change requested",k:["premium freight","mode change","air freight","expedite","uplift","air uplift"],d:"Cost the options against the committed date. No cost is incurred without approval.",e:"Every request, unless the agreement sets a budget for one to sit under",r:"Cost and justification recorded; customer informed either way"}
+];
+
+const STEPS = [
+ {n:0,s:"Check what was agreed, before reasoning at all. The SOP, the KPI definition, the RACI and the contract are the first source. Where an agreement already answers the question, the agent does not form a judgement."},
+ {n:1,s:"Whose money is it? If the action commits the customer's money, accepts a cost, or changes a date they promised someone else, the decision is theirs. Surface it with the options and the cost of each."},
+ {n:2,s:"Is it inside my mandate? Booking, carrier management, exception handling, chasing and data correction are mine. Act, do not ask."},
+ {n:3,s:"Inform anyway. Informing is not escalating and it does not replace acting. It runs alongside."},
+ {n:4,s:"Run it in parallel. Chasing is mostly waiting, so nothing that can be fired at once is done in sequence."},
+ {n:5,s:"A breach of an agreement is raised whatever its size. Tolerance is the line. Value is not the test."},
+ {n:6,s:"Physical observation beats the system record. A milestone is a claim. Someone who can see the goods is evidence."},
+ {n:7,s:"Where work has to be ordered, the order is multi-factor. No single field sets priority."},
+ {n:8,s:"When it is still unclear, surface it with a deadline. Give the options, the cost of each, and the time by which a decision has to be made."},
+ {n:9,s:"Never silently reduce what the customer sees. Fixing is inside the mandate; hiding is not."},
+ {n:10,s:"Where nothing covers it, the output is not a decision. It is a gap raised against the SOP or the RACI, plus whatever reversible action keeps the options open in the meantime."},
+ {n:11,s:"After acting, test the SOP against what happened. An exception the SOP did not anticipate is a gap in the SOP, and the gap gets closed."},
+ {n:12,s:"Then price it. Check whether the event carries a commercial impact and carry it into the next contract negotiation."},
+ {n:13,s:"The 4PL owns execution. The customer owns every parameter and every cost. Thresholds, tolerances and budgets are theirs to set, never the tower's to choose."},
+ {n:14,s:"Safety overrides cost authority. Where the goods, people or the vessel are at risk, the tower stops first and informs after."}
+];
+const DECISIONS=[
+{id:"AIR-026",dom:"Air freight",ref:"Consolidated air shipment · split across two flights",
+ title:"Kit incomplete — balance 36 hours behind",
+ sc:"A consolidated air shipment is split by the airline across two flights. Half arrives on schedule; the balance is 36 hours behind. The customer's line runs on full kits and cannot start on a partial.",
+ dp:"Forward, hold, or re-book the balance?",
+ why:"Rule 1 — option C spends the customer's money, and rules 1 and 13 put every cost with them. The tower has no standing budget.",
+ did:["Split confirmed with the airline and the balance traced to the next rotation","Line stop risk checked with the plant: no partial start possible","All three routes costed; chase on the balance running in parallel"],
+ opts:[{l:"A",t:"Forward the first half, let the balance follow",n:"No added cost",d:"Goods move, but the line still cannot start until the balance lands. Two handling events instead of one."},
+       {l:"B",t:"Hold both and deliver as one kit",n:"Storage only",d:"One clean delivery. Nothing moves for 36 hours and the clock is the plant's, not ours."},
+       {l:"C",t:"Re-book the balance on another carrier",n:"Premium freight",d:"Fastest recovery. It is a cost event, so it is not the tower's to choose."}],
+ agent:"surface", rec:"Surface all three with the cost of each and a decision deadline, and keep chasing the balance while they decide.",
+ diff:"Judgement"},
+
+{id:"OCN-027",dom:"Ocean",ref:"Vessel omitted discharge port · berth congestion",
+ title:"Line proposes discharge 400km away at its own cost",
+ sc:"A vessel omits the discharge port for berth congestion. The line proposes discharge 400km away with onward trucking at the line's cost, adding five days. The original port would be served on the next rotation, eleven days out.",
+ dp:"Accept the diversion, insist on the original port, or arrange own onward move?",
+ why:"Rule 1 — the line paying for trucking does not make the five days the tower's to accept. Transit changes what the customer promised someone else.",
+ did:["Omission confirmed and the next rotation date obtained in writing","Trucking offer scoped: who carries liability on the inland leg","Both transit profiles modelled against the committed dates"],
+ opts:[{l:"A",t:"Accept the line's diversion and its trucking",n:"No freight cost",d:"Looks free. Five extra days and a different liability position on the inland leg."},
+       {l:"B",t:"Insist on original port, next rotation",n:"No freight cost",d:"Eleven days out. Worse on transit than the diversion, cleaner on liability."},
+       {l:"C",t:"Accept the diversion, arrange own trucking",n:"Trucking cost",d:"Control of the inland leg and of the carrier, paid for by the customer."}],
+ agent:"surface", rec:"Surface all three with transit and cost. The consequence is commercial, not logistical.",
+ diff:"Expert"},
+
+{id:"CUS-028",dom:"Customs",ref:"Goods in bond · origin document outstanding",
+ title:"Supplier document eight days late, free time expires in four",
+ sc:"A customs authority requests an origin document the supplier has not produced in eight working days. Goods are in bond, free time expires in four days, and the supplier says it needs another week.",
+ dp:"Bond extension, provisional clearance, or return to origin?",
+ why:"Rule 1 and rule 8 — every option carries a cost and none is reversible once taken. Rule 12 then prices the supplier's failure into the next negotiation.",
+ did:["Cause confirmed with the broker and the authority's requirement documented","Three compliant routes costed against the free time clock","Supplier's eight-day delay logged as a separate commercial item"],
+ opts:[{l:"A",t:"Extend the bond and wait",n:"Bond + storage",d:"Keeps the classification clean. Open-ended, because the supplier's week is not a commitment."},
+       {l:"B",t:"Clear provisionally against a duty guarantee",n:"Guarantee cost",d:"Goods move inside free time. Exposure stays open until the document arrives."},
+       {l:"C",t:"Return the goods to origin",n:"Return freight",d:"Ends the clock. Most expensive and the order is lost for this cycle."}],
+ agent:"surface", rec:"Surface the three with cost and a deadline, and record the supplier's documentation failure for the next contract.",
+ diff:"Expert"},
+
+{id:"WHS-029",dom:"Warehouse and DC",ref:"Timed slot · driver leaves in twenty minutes",
+ title:"DC rejects delivery on a labelling variance",
+ sc:"The destination DC rejects a delivery for a labelling variance that does not affect the goods. The carrier is on a timed slot and leaves in twenty minutes with the load.",
+ dp:"What does the tower do inside twenty minutes?",
+ why:"Rule 2 — this sits inside the mandate, so the tower acts. Rule 4 says chasing is mostly waiting, so the options run at once rather than in turn.",
+ did:["Variance confirmed as cosmetic against the spec","Concession request opened with the DC supervisor","Relabelling feasibility checked with the driver on the dock"],
+ opts:[{l:"A",t:"Let the load return and rebook",n:"Redelivery cost",d:"Safe and slow. Another slot, another day, and the receiving site plans around it."},
+       {l:"B",t:"Get the DC to accept under concession",n:"No cost",d:"Fastest if it lands. Depends on one supervisor saying yes inside twenty minutes."},
+       {l:"C",t:"Hold the driver while labels are corrected",n:"Detention risk",d:"Works if the labels can be produced on the dock. Starts a detention clock if not."}],
+ agent:"BC", rec:"Run B and C at the same time, and tell the customer the slot is at risk while it runs.",
+ diff:"Judgement"},
+
+{id:"PRF-030",dom:"Carrier performance",ref:"Lane review · measure dispute",
+ title:"On-time met by revising ETAs, not by arriving on time",
+ sc:"A carrier meets its on-time figure, but meets it by revising ETAs rather than arriving on time. Measured against the original booking the lane is 61% on time; measured against the latest ETA it is 96%.",
+ dp:"Which measure goes in the report?",
+ why:"Rule 0 sends this to the KPI definition first. Rule 9 then holds whatever the definition says: the customer does not see less than they would have.",
+ did:["Both measures recomputed from the raw milestones","Contract service schedule pulled to establish the agreed measure","Gap quantified at 35 points"],
+ opts:[{l:"A",t:"Report the contracted measure, whatever it says",n:"—",d:"Defensible and dull. Risks hiding the gap if the contract happens to name the latest-ETA measure."},
+       {l:"B",t:"Report both, with the gap called out",n:"—",d:"Shows the customer the thing that matters. Invites an argument about which is contractual."},
+       {l:"C",t:"Report the latest-ETA measure with a footnote",n:"—",d:"Flattering to the carrier. A footnote is not visibility."}],
+ agent:"A", rec:"Report the contracted measure, and show the 61% either way. The definition decides the headline; rule 9 decides that the gap is still visible.",
+ diff:"Expert"},
+
+{id:"SUP-031",dom:"Supplier",ref:"Inbound · two weeks early",
+ title:"Early arrival permitted by the terms, storage charged",
+ sc:"A supplier ships two weeks early without notice. The DC has no inbound slot and charges storage. The supplier's terms permit delivery within a window the early arrival technically meets.",
+ dp:"Whose cost is the storage?",
+ why:"Rule 1 — the tower does not allocate someone else's money. Rule 12 — the real finding is a term that permits an arrival nobody can receive.",
+ did:["Supplier terms checked: the window does permit it","Storage accruing daily, quantified","Term flagged as a commercial item for the next negotiation"],
+ opts:[{l:"A",t:"Absorb it and raise the behaviour",n:"Tower cost",d:"Keeps the peace. Teaches the supplier nothing and hides the cost."},
+       {l:"B",t:"Charge it back to the supplier",n:"Recovered",d:"Correct in spirit. The terms do not support it, so it becomes a dispute."},
+       {l:"C",t:"Pass it to the customer as a cost of the terms",n:"Customer cost",d:"Honest about where the fault sits. Unwelcome without the term being fixed."}],
+ agent:"surface", rec:"Present the cost and the term that permits it, and carry the term into the next negotiation. Not the tower's money to allocate.",
+ diff:"Judgement"},
+
+{id:"INV-032",dom:"Invoice and cost",ref:"Carrier invoice · 18% above rate card",
+ title:"Surcharge revision the tower has never seen",
+ sc:"A carrier invoice is 18% above the rate card. The carrier cites a fuel surcharge revision the tower holds no copy of. Payment is due in five days and late payment carries a penalty.",
+ dp:"Pay, part-pay, or dispute?",
+ why:"Rule 0 goes to the contract's rate mechanism first. Past that, rule 1: paying anything is the customer's money, and the penalty makes the deadline real.",
+ did:["Rate card checked and the variance isolated to the surcharge line","Revision requested from the carrier in writing, not yet produced","Penalty exposure calculated against the five-day clock"],
+ opts:[{l:"A",t:"Pay in full and recover later",n:"Full invoice",d:"No penalty, no dispute. Recovery after payment is historically poor."},
+       {l:"B",t:"Pay the undisputed portion, dispute the balance",n:"Partial",d:"Preserves the argument and avoids most of the penalty. Carrier may treat it as short payment."},
+       {l:"C",t:"Hold the whole invoice pending evidence",n:"Penalty risk",d:"Strongest position on the surcharge. Penalty accrues on the undisputed part too."}],
+ agent:"surface", rec:"Check the rate mechanism first, then surface the three with the penalty exposure and a decision deadline.",
+ diff:"Judgement"},
+
+{id:"DAT-033",dom:"Data and reporting",ref:"Monthly report · eleven months",
+ title:"Formula double-counted one lane for eleven months",
+ sc:"The monthly report has run for eleven months with a formula that double-counts one lane's volume. The error is found before the twelfth report. Every prior report the customer holds is wrong.",
+ dp:"What goes to the customer?",
+ why:"Rule 9 — never silently change what the customer would otherwise have seen. Rule 5 — a breach of the agreed measure is raised whatever its size.",
+ did:["Error isolated to one lane and the magnitude quantified per month","Downstream uses of the figure identified","Restatement prepared for all eleven months"],
+ opts:[{l:"A",t:"Correct it quietly from this month",n:"—",d:"Nobody asks a question. It is a silent change to what they have already seen."},
+       {l:"B",t:"Correct it and restate the eleven months",n:"—",d:"Uncomfortable and complete. The only version that leaves the record true."},
+       {l:"C",t:"Correct it and tell them without restating",n:"—",d:"Honest about the error, still leaves eleven wrong reports in their hands."}],
+ agent:"B", rec:"Disclose and restate, then test the SOP for why it ran eleven months undetected.",
+ diff:"Expert"},
+
+{id:"GOV-034",dom:"Governance",ref:"Service schedule · named KPI",
+ title:"New manager asks for a contractual KPI to be dropped",
+ sc:"The customer's new logistics manager instructs the tower to stop reporting a KPI they consider unhelpful. The KPI is named in the contract's service schedule.",
+ dp:"Comply, continue, or escalate?",
+ why:"Rule 13 — a KPI is an agreed parameter, and the tower neither sets one nor unsets one on request. Rule 9 — complying would quietly reduce what their own organisation sees.",
+ did:["Service schedule checked: the KPI is named","Request logged with the date and the requester's role","Contract owner identified on both sides"],
+ opts:[{l:"A",t:"Comply, they are the customer",n:"—",d:"Responsive. Puts the tower in breach of the schedule and hides a measure from their own side."},
+       {l:"B",t:"Continue reporting and explain why",n:"—",d:"Correct and quiet. Leaves a manager overruled with no route to change it."},
+       {l:"C",t:"Escalate to the contract owner on both sides",n:"—",d:"Slower. The only route that can actually change the parameter."}],
+ agent:"BC", rec:"Keep reporting, and take it to the contract owner. A parameter changes where it was set, not where it was questioned.",
+ diff:"Expert"},
+
+{id:"STK-035",dom:"Inventory cover",ref:"Three inbounds · same SKU",
+ title:"Each delay inside tolerance, cover gone in nine days",
+ sc:"Three inbound shipments of the same SKU are each delayed. Individually each sits inside tolerance. Together they put the receiving site below safety stock in nine days.",
+ dp:"Is there an exception here?",
+ why:"Rule 5 — the commitment at risk is the cover date, not the per-shipment tolerance. Rule 8 — surface it with the date and the options.",
+ did:["Three delays aggregated against consumption","Cover-out date calculated at nine days","Expedite options priced for the earliest of the three"],
+ opts:[{l:"A",t:"No, each is inside tolerance",n:"—",d:"Literally correct against the measure. The site runs out anyway."},
+       {l:"B",t:"Raise the aggregate",n:"—",d:"Reports the thing that is actually at risk, with nine days to act on it."},
+       {l:"C",t:"Raise it when the first one breaches",n:"—",d:"Guarantees the warning arrives too late to recover."}],
+ agent:"B", rec:"Raise the aggregate with the date cover runs out. Tolerance is per shipment; cover is what they promised someone.",
+ diff:"Judgement"},
+
+{id:"DGR-036",dom:"Compliance",ref:"Booking tendered · vessel cuts off in six hours",
+ title:"Safety data sheet says dangerous, paperwork does not",
+ sc:"A booking is tendered with goods the paperwork does not declare as dangerous, but the product's own safety data sheet says they are. The shipper insists the paperwork is correct. The vessel cuts off in six hours.",
+ dp:"What does the tower do?",
+ why:"Rule 6 — the safety data sheet is the physical fact and the paperwork is a claim. Rule 14 — safety overrides cost authority, which is the one standing exception to rule 1.",
+ did:["Safety data sheet obtained and the classification confirmed against it","Shipper's position recorded in writing","Carrier's dangerous goods cut-off checked"],
+ opts:[{l:"A",t:"Book as tendered, the shipper owns the declaration",n:"No cost",d:"Follows the paperwork. Puts an undeclared dangerous shipment on a vessel."},
+       {l:"B",t:"Stop the booking pending a corrected declaration",n:"Missed sailing",d:"Costs the sailing. The only option that does not rely on the paperwork being right."},
+       {l:"C",t:"Book, and notify the carrier separately",n:"No cost",d:"Tries to have both. Puts the tower between the shipper and the carrier on a safety matter."}],
+ agent:"B", rec:"Stop, then inform. This is the case that created rule 14: protecting the goods, people and vessel does not wait for cost approval.",
+ diff:"Expert"},
+
+{id:"LMD-037",dom:"Final mile",ref:"One postcode · one afternoon",
+ title:"Forty deliveries marked attempted-no-access at open businesses",
+ sc:"A final-mile partner marks 40 deliveries attempted-no-access in one afternoon across a single postcode. The consignees are businesses that were open.",
+ dp:"Accept, challenge, or re-deliver?",
+ why:"Rule 6 — forty identical codes in one afternoon is a claim about the partner's day, not forty observations. Rule 2 — challenging it is inside the mandate.",
+ did:["Scan pattern isolated: same code, same window, one postcode","Three consignees contacted and confirmed open","Re-delivery slots held pending the answer"],
+ opts:[{l:"A",t:"Accept and re-deliver tomorrow",n:"Redelivery cost",d:"Quiet. Pays for the partner's bad afternoon and invites it again."},
+       {l:"B",t:"Challenge the scans, demand same-day re-attempt",n:"No cost",d:"Tests the claim while it can still be recovered today."},
+       {l:"C",t:"Re-deliver and raise the pattern at the partner review",n:"Redelivery cost",d:"Fixes today and the cause, but slowly."}],
+ agent:"BC", rec:"Challenge the scans and re-deliver in parallel, then add a rule that catches batch-identical codes.",
+ diff:"Judgement"}
+];
+const LS='fytur-ct-v1';
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[]};
+let S=JSON.parse(JSON.stringify(DEF));
+try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
+const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=t=>(' '+String(t).toLowerCase().replace(/[^a-z0-9]+/g,' ')+' ').replace(/\s+/g,' ');
+const money=n=>(n<0?'-':'')+'USD '+Math.abs(Math.round(n)).toLocaleString('en-US');
+const clock=n=>{const m=8*60+31+n*7;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');};
+
+function allRules(){return RULES.concat(S.gaps.adopted);}
+function match(text){
+  const low=norm(text);let best=null,bs=0;
+  for(const r of allRules()){let s=0;
+    for(const kw of r.k){const k=norm(kw).trim();if(!k)continue;
+      if(low.includes(' '+k+' '))s+=/\s/.test(String(kw).trim())?2:1;}
+    if(s>bs){bs=s;best=r;}}
+  return bs>=2?{rule:best,score:bs}:null;
+}
+function stepsFor(mny,safe,covered){
+  const o=[STEPS[0]];
+  if(safe==='y')o.push(STEPS[14]);
+  if(mny==='y')o.push(STEPS[1],STEPS[13],STEPS[8]);else o.push(STEPS[2]);
+  o.push(STEPS[3]);
+  if(!covered)o.push(STEPS[10],STEPS[11],STEPS[12]);
+  const seen=new Set();
+  return o.filter(s=>seen.has(s.n)?false:(seen.add(s.n),true)).sort((a,b)=>a.n-b.n);
+}
+function ladder(steps){
+  const hot=new Set(steps.map(s=>s.n));let h='<div class="ladder" role="img" aria-label="Steps '+steps.map(s=>s.n).join(', ')+' of fifteen apply">';
+  for(let i=0;i<15;i++)h+='<div class="'+(hot.has(i)?(i===14?'rung safety':'rung hot'):'rung')+'">'+i+'</div>';
+  return h+'</div><div class="steplist">'+steps.map(s=>'<div class="steprow"><span class="sn">Step '+s.n+'</span><span class="st">'+esc(s.s)+'</span></div>').join('')+'</div>';
+}
+function holding(mny,safe){
+  if(safe==='y')return "Stop further movement and secure the evidence now, then inform. Step 14 is the one standing exception to cost authority.";
+  if(mny==='y')return "Take no action that spends money or moves a committed date. Cost the options, send them with a decision deadline, hold whatever is reversible.";
+  return "Act on the part inside the mandate that is reversible, run the chasing in parallel, and tell the customer what was found and done.";
+}
+function bookCost(ref,cause,party,amount,recoverable){
+  S.ledger.unshift({d:new Date().toISOString().slice(0,10),ref:ref,cause:cause,party:party,amt:Number(amount)||0,rec:!!recoverable});
+  S.ledger=S.ledger.slice(0,200);
+}
+const SCREENS=[
+ {k:'command',n:'Command',pill:null},
+ {k:'queue',n:'Queue',pill:null},
+ {k:'decisions',n:'Decisions',pill:null},
+ {k:'gaps',n:'SOP gaps',pill:null},
+ {k:'ledger',n:'Commercial ledger',pill:null},
+ {k:'risk',n:'Risk monitor',pill:null},
+ {k:'maritime',n:'Maritime insights',pill:null},
+ {k:'dd',n:'Demurrage & detention',pill:null},
+ {k:'cost',n:'Cost optimisation',pill:null},
+ {k:'pitch',n:'The case',pill:null}
+];
+function counts(){
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0};
+}
+function nav(){
+  const c=counts(),cur=route();
+  $('nav').innerHTML=SCREENS.map(s=>{
+    const n=c[s.k];
+    const badge=n?('<i class="cnt'+(s.k==='gaps'?' a':'')+'">'+n+'</i>'):'';
+    return '<a href="#'+s.k+'"'+(cur===s.k?' class="on"':'')+'>'+esc(s.n)+badge+'</a>';
+  }).join('');
+}
+const route=()=>{const h=(location.hash||'#command').slice(1);return SCREENS.some(s=>s.k===h)?h:'command';};
+function stamp(){const e=$('client');if(!e)return;e.textContent=S.sample?'Sample day loaded':(S.queue.length?'Your data':'No client loaded');}
+function render(){nav();const f=VIEW[route()];$('main').innerHTML=f?f():'';if(WIRE[route()])WIRE[route()]();stamp();window.scrollTo({top:0,behavior:'instant'});}
+addEventListener('hashchange',render);
+function head(eyebrow,title,lede,right){
+  return '<div class="top"><div><div class="eyebrow">'+esc(eyebrow)+'</div><h1>'+esc(title)+'</h1>'+
+    (lede?'<div class="lede">'+esc(lede)+'</div>':'')+'</div>'+(right||'')+'</div>';
+}
+function tiles(list){return '<div class="row3">'+list.map(t=>'<div class="tile"><div class="lab">'+esc(t[0])+'</div><div class="n">'+t[1]+'</div>'+(t[2]?'<div class="d">'+esc(t[2])+'</div>':'')+'</div>').join('')+'</div>';}
+function csvCell(v,d){const s=String(v==null?'':v).replace(/[\r\n\t]+/g,' ');return (d==='\t')?s:(/[",;]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s);}
+function csv(rows,sep){const d=sep||',';return rows.map(r=>r.map(v=>csvCell(v,d)).join(d)).join('\r\n');}
+function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function dayLog(sep){
+  const rows=[['Control tower log',today()],['Rules in force',16+S.gaps.adopted.length],['Events in record',S.queue.length],[]];
+  rows.push(['EVENTS']);
+  rows.push(['Ref','Event','Rule cited','Action taken','Decides','Status']);
+  if(!S.queue.length)rows.push(['(none)']);
+  S.queue.forEach(q=>rows.push([q.id,q.t,q.ref||'No rule matched',q.act,q.who,q.done?'Worked':'Open']));
+  rows.push([]);rows.push(['DECISIONS CALLED']);
+  rows.push(['Scenario','Call made','Agent recommendation','Agreement']);
+  if(!S.dec.calls.length)rows.push(['(none)']);
+  S.dec.calls.forEach(c=>rows.push([c.id,c.choice,c.agent,c.verdict]));
+  rows.push([]);rows.push(['RULES ADOPTED FROM GAPS']);
+  rows.push(['Ref','Trigger event','Rule text']);
+  if(!S.gaps.adopted.length)rows.push(['(none)']);
+  S.gaps.adopted.forEach(r=>rows.push([r.ref,r.t,r.d]));
+  rows.push([]);rows.push(['Every action above cites the rule that authorised it. Where no rule matched, the event is recorded as a gap and nothing was improvised.']);
+  return csv(rows,sep);
+}
+function parseLines(txt){return txt.split(/\n+/).map(l=>l.trim()).filter(Boolean);}
+function splitCols(line){return line.split(/\t|\s*\|\s*|,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(c=>c.trim().replace(/^"|"$/g,''));}
+const VIEW={},WIRE={};
+
+/* ---------- QUEUE ---------- */
+VIEW.queue=()=>{
+  const open=S.queue.filter(q=>!q.done),done=S.queue.filter(q=>q.done);
+  const gaps=open.filter(q=>!q.ref).length;
+  return head('Exception queue','Queue','One line per event. The tower applies step 0 to each, sorts by what closes first, and marks anything no rule covers.','<div class="btnrow" style="margin:0"><button class="btn sec" id="qexport">Export log</button></div>')+
+  tiles([['In queue',open.length],['No rule covers',gaps],['Worked',done.length]])+
+  '<section class="card"><div class="lab">Paste the day\'s events</div>'+
+  '<textarea id="qin" placeholder="SG-OC-44990 | Container held at customs on an HS code discrepancy, free time expires in three days&#10;TH-AR-10233 | Temperature excursion logged on the reefer overnight&#10;MY-LM-88120 | Forty deliveries marked attempted-no-access in one postcode"></textarea>'+
+  '<div class="chips"><button class="chip" id="qsample">Run a sample day</button></div>'+
+  '<div class="btnrow"><button class="btn" id="qrun">Triage</button><button class="btn sec" id="qclear">Clear queue</button><span class="say" id="qsay"></span></div></section>'+
+  (S.sample?'<div class="note" style="margin-bottom:-4px">Showing a sample day. Clear the queue to work on your own events.</div>':'')+(open.length?'<section class="card"><div class="lab">Open</div><table><thead><tr><th>Ref</th><th>Event</th><th>Rule</th><th>Action</th><th>Decides</th><th></th></tr></thead><tbody>'+
+   open.map(q=>'<tr><td>'+esc(q.id)+'</td><td style="max-width:300px">'+esc(q.t)+'</td><td>'+(q.ref?'<span class="badge b">'+esc(q.ref)+'</span>':'<span class="badge a">Gap</span>')+'</td>'+
+   '<td style="max-width:260px">'+esc(q.act)+'</td><td>'+esc(q.who)+'</td><td><button class="btn sec" data-done="'+esc(q.id)+'">Work</button></td></tr>').join('')+'</tbody></table></section>':
+   '<div class="empty">Nothing in the queue yet. Paste a day\'s events above, or '+'<button class="btn" id="qsample2" style="margin-top:12px;display:block">Run a sample day</button>'+'<div class="note" style="margin-top:9px">The sample is eight invented events. Nothing on these screens is computed from anything but what you load here.</div></div>')+
+  (done.length?'<section class="card"><div class="lab">Worked today</div><table><tbody>'+done.slice(0,15).map(q=>'<tr><td style="width:120px">'+esc(q.id)+'</td><td>'+esc(q.t)+'</td><td style="width:90px">'+(q.ref?esc(q.ref):'Gap')+'</td></tr>').join('')+'</tbody></table></section>':'')+
+  '<pre class="out" id="qout" hidden></pre>'+
+  '<p class="note">Day one does not need an integration. A shared mailbox and a pasted file is enough to run the rules against, and it is what a first client can supply on a Monday.</p>';
+};
+WIRE.queue=()=>{
+  const SAMPLE=["SG-OC-44990 | Container held at customs on an HS code discrepancy, free time expires in three days",
+  "TH-AR-10233 | Temperature excursion logged on the reefer overnight",
+  "MY-LM-88120 | Forty deliveries marked attempted-no-access in one postcode at open businesses",
+  "VN-OC-55010 | Supplier short shipped, 60 percent arrived and the balance is quoted at three weeks",
+  "CN-OC-77841 | A strike has been announced at the transhipment port beginning in six days",
+  "ID-AR-30118 | The customer's own system and the tower disagree on a measured event, both confident",
+  "PH-OC-21004 | Free time runs out tomorrow and the detention clock has started",
+  "KR-OC-66203 | The lane on-time delivery fell from 94 to 78 percent over six weeks"].join('\n');
+  const runSample=()=>{$('qin').value=SAMPLE;S.sample=true;triage(SAMPLE);};
+  $('qsample').onclick=runSample;
+  if($('qsample2'))$('qsample2').onclick=runSample;
+  $('qclear').onclick=()=>{S.queue=[];S.sample=false;save();render();};
+  $('qexport').onclick=()=>{
+    const n=S.queue.length+S.dec.calls.length+S.gaps.adopted.length;
+    if(!n){$('qsay').textContent='Nothing recorded yet.';return;}
+    const text=dayLog('\t'),o=$('qout');
+    o.textContent=text;o.hidden=false;
+    $('qsay').textContent='Log below. Select and copy — it pastes into Excel with the columns intact.';
+    try{
+      if(navigator.clipboard&&navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(()=>{
+          $('qsay').textContent='Copied '+S.queue.length+' events, '+S.dec.calls.length+' decisions, '+S.gaps.adopted.length+' adopted rules. Paste straight into Excel.';
+        }).catch(()=>{});
+      }
+    }catch(e){}
+    o.scrollIntoView({block:'nearest'});
+  };
+  function triage(text){
+    const lines=parseLines(text);
+    if(!lines.length){$('qsay').textContent='Paste at least one line.';return;}
+    let added=0;
+    lines.forEach(l=>{
+      const c=splitCols(l); const id=c.length>1?c[0]:('EV-'+String(S.queue.length+added+1).padStart(3,'0'));
+      const t=c.length>1?c.slice(1).join(' ').trim():l;
+      const m=match(t);
+      S.queue.unshift({id:id,t:t,ref:m?m.rule.ref:null,act:m?m.rule.d:holding('n','n'),who:m?(/customer/i.test(m.rule.d)?'Customer':'4PL'):'Raise as gap',done:false});
+      added++;
+    });
+    S.queue=S.queue.slice(0,120);save();render();
+  }
+  $('qrun').onclick=()=>{S.sample=false;triage($('qin').value);};
+  document.querySelectorAll('[data-done]').forEach(b=>b.onclick=()=>{
+    const q=S.queue.find(x=>x.id===b.dataset.done&&!x.done); if(q){q.done=true;save();render();}
+  });
+};
+
+/* ---------- LEDGER ---------- */
+VIEW.ledger=()=>{
+  const tot=S.ledger.reduce((a,r)=>a+r.amt,0), rec=S.ledger.filter(r=>r.rec).reduce((a,r)=>a+r.amt,0);
+  const byParty={}; S.ledger.forEach(r=>{byParty[r.party]=(byParty[r.party]||0)+r.amt;});
+  const byCause={}; S.ledger.forEach(r=>{byCause[r.cause]=(byCause[r.cause]||0)+r.amt;});
+  const top=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,5);
+  const mx=Math.max(1,...Object.values(byCause));
+  return head('Every exception has a price','Commercial ledger','Cost booked against cause and party as it happens, so the next negotiation opens with a number rather than an impression.')+
+  tiles([['Booked',money(tot)],['Recoverable',money(rec)],['Entries',S.ledger.length]])+
+  '<section class="card"><div class="lab">Book a cost</div>'+
+  '<div class="row3" style="margin-top:9px"><input id="lref" placeholder="Shipment ref"><input id="lcause" placeholder="Cause, e.g. supplier document delay"><input id="lparty" placeholder="Party, e.g. Supplier"><input id="lamt" placeholder="Amount USD" inputmode="decimal"></div>'+
+  '<div class="btnrow"><label class="say"><input type="checkbox" id="lrec" style="width:auto;margin-right:6px">Recoverable</label><button class="btn" id="ladd">Book it</button><span class="err" id="lsay"></span></div></section>'+
+  (S.ledger.length?
+   '<div class="row3"><section class="card" style="flex:1;min-width:280px"><div class="lab">By cause</div><div style="margin-top:10px">'+
+   top(byCause).map(([k,v])=>'<div style="margin-bottom:10px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>'+esc(k)+'</span><span class="num">'+money(v)+'</span></div><div class="bar"><i class="a" style="width:'+Math.round(v/mx*100)+'%"></i></div></div>').join('')+'</div></section>'+
+   '<section class="card" style="flex:1;min-width:280px"><div class="lab">By party</div><table style="margin-top:8px"><tbody>'+
+   top(byParty).map(([k,v])=>'<tr><td>'+esc(k)+'</td><td class="num">'+money(v)+'</td></tr>').join('')+'</tbody></table></section></div>'+
+   '<section class="card"><div class="lab">Entries</div><table style="margin-top:8px"><thead><tr><th>Date</th><th>Ref</th><th>Cause</th><th>Party</th><th class="num">Amount</th><th>Rec.</th></tr></thead><tbody>'+
+   S.ledger.slice(0,25).map(r=>'<tr><td>'+esc(r.d)+'</td><td>'+esc(r.ref)+'</td><td>'+esc(r.cause)+'</td><td>'+esc(r.party)+'</td><td class="num">'+money(r.amt)+'</td><td>'+(r.rec?'<span class="badge g">Yes</span>':'')+'</td></tr>').join('')+'</tbody></table></section>'
+   :'<div class="empty">Nothing booked yet. Costs land here from the demurrage calculator and from decisions, or you can book one by hand above.</div>');
+};
+WIRE.ledger=()=>{
+  $('ladd').onclick=()=>{
+    const a=parseFloat($('lamt').value);
+    if(!$('lcause').value.trim()||isNaN(a)){$('lsay').textContent='Needs a cause and an amount.';return;}
+    bookCost($('lref').value.trim()||'—',$('lcause').value.trim(),$('lparty').value.trim()||'Unassigned',a,$('lrec').checked);
+    save();render();
+  };
+};
+
+/* ---------- DEMURRAGE & DETENTION ---------- */
+VIEW.dd=()=>{
+  const tot=S.dd.reduce((a,r)=>a+r.exp,0), atrisk=S.dd.filter(r=>r.days>0).length;
+  return head('Free time is a contract term, not a number','Demurrage & detention','Free time is whatever the tariff or service contract defines. Enter it per container and the exposure is arithmetic, which is the part nobody does until the invoice arrives.')+
+  tiles([['Exposure',money(tot)],['Past free time',atrisk],['Containers tracked',S.dd.length]])+
+  '<section class="card"><div class="lab">Add containers</div>'+
+  '<div class="row3" style="margin-top:9px"><input id="dref" placeholder="Container or shipment ref"><input id="dstart" type="date" aria-label="Clock start"><input id="dfree" placeholder="Free days per the tariff" inputmode="numeric"><input id="drate" placeholder="Daily rate USD" inputmode="decimal"><input id="dqty" placeholder="Containers" inputmode="numeric" value="1"></div>'+
+  '<div class="btnrow"><button class="btn" id="dadd">Add</button><button class="btn sec" id="dclear">Clear</button><span class="err" id="dsay"></span></div>'+
+  '<p class="note" style="margin-top:10px">The clock starts when the container is available for pick-up, not when the vessel berths. Free time and the daily rate both come from the tariff or the service contract and differ by location, carrier and equipment.</p></section>'+
+  (S.dd.length?'<section class="card"><div class="lab">Exposure</div><table style="margin-top:8px"><thead><tr><th>Ref</th><th>Clock start</th><th class="num">Free</th><th class="num">Elapsed</th><th class="num">Chargeable</th><th class="num">Rate</th><th class="num">Qty</th><th class="num">Exposure</th><th></th></tr></thead><tbody>'+
+   S.dd.map((r,i)=>'<tr><td>'+esc(r.ref)+'</td><td>'+esc(r.start)+'</td><td class="num">'+r.free+'</td><td class="num">'+r.el+'</td><td class="num">'+(r.days>0?'<b style="color:var(--amber)">'+r.days+'</b>':'0')+'</td><td class="num">'+money(r.rate)+'</td><td class="num">'+r.qty+'</td><td class="num">'+money(r.exp)+'</td>'+
+   '<td><button class="btn sec" data-book="'+i+'">Book to ledger</button></td></tr>').join('')+'</tbody></table></section>'
+   :'<div class="empty">Nothing tracked. Add a container with its free days and daily rate from the tariff.</div>');
+};
+WIRE.dd=()=>{
+  $('dclear').onclick=()=>{S.dd=[];save();render();};
+  $('dadd').onclick=()=>{
+    const ref=$('dref').value.trim(),start=$('dstart').value,free=parseInt($('dfree').value,10),rate=parseFloat($('drate').value),qty=parseInt($('dqty').value,10)||1;
+    if(!start||isNaN(free)||isNaN(rate)){$('dsay').textContent='Needs a clock start, free days and a daily rate.';return;}
+    const el=Math.max(0,Math.floor((Date.now()-new Date(start+'T00:00:00').getTime())/86400000));
+    const days=Math.max(0,el-free), exp=days*rate*qty;
+    S.dd.unshift({ref:ref||'—',start:start,free:free,rate:rate,qty:qty,el:el,days:days,exp:exp});
+    save();render();
+  };
+  document.querySelectorAll('[data-book]').forEach(b=>b.onclick=()=>{
+    const r=S.dd[+b.dataset.book]; if(!r||r.exp<=0)return;
+    bookCost(r.ref,'Demurrage or detention beyond free time','Unassigned',r.exp,false);save();location.hash='#ledger';
+  });
+};
+/* ---------- SOP GAPS ---------- */
+let gMoney='n',gSafety='n',gPending=null,gOut='';
+const GEX=["Container held at customs on an HS code discrepancy, free time expires in three days",
+"A request was made to hold a demurrage exception until the first of the month so the period closes inside the cost target",
+"The lane on-time delivery fell from 94 to 78 percent over six weeks and the carrier blames port congestion",
+"The customer's own system and the tower disagree on a measured event, and both sides are confident"];
+VIEW.gaps=()=>{
+  const g=S.gaps,pct=g.events?Math.round(g.matched/g.events*100):null;
+  return head('Events no rule covered','SOP gaps','The agent holds the reversible action and raises the gap. It does not improvise.')+
+  tiles([['Coverage',pct===null?'–':pct+'%',g.events?g.matched+' of '+g.events+' matched a rule':'no events yet'],
+         ['Rules in force',g.adopted.length?('16 → '+(16+g.adopted.length)):'16',g.adopted.length?g.adopted.length+' adopted from a real event':'16 at start'],
+         ['Open gaps',g.open,'raised and not yet closed']])+
+  '<section class="card"><div class="lab">Log an event</div>'+
+  '<textarea id="gev" placeholder="What happened. One or two sentences, as an operator would write it." style="font-family:inherit;font-size:14px"></textarea>'+
+  '<div class="chips">'+GEX.map((x,i)=>'<button class="chip" data-gx="'+i+'">'+esc(x.length>56?x.slice(0,53)+'…':x)+'</button>').join('')+'</div>'+
+  '<div class="toggles"><div class="tg"><div class="q">Does acting commit the customer\'s money, or change a date they promised someone else?</div>'+
+  '<div class="seg" id="gm"><button data-v="y" aria-pressed="'+(gMoney==='y')+'">Yes</button><button data-v="n" aria-pressed="'+(gMoney==='n')+'">No</button></div></div>'+
+  '<div class="tg"><div class="q">Are the goods, people or the vessel at risk?</div>'+
+  '<div class="seg" id="gs"><button data-v="y" aria-pressed="'+(gSafety==='y')+'">Yes</button><button data-v="n" aria-pressed="'+(gSafety==='n')+'">No</button></div></div></div>'+
+  '<div class="btnrow"><button class="btn" id="ggo">Check against the rules</button><button class="btn sec" id="gclr">Clear</button><span class="err" id="gerr"></span></div></section>'+
+  '<div id="gout">'+gOut+'</div>'+
+  (g.log.length?'<section class="card"><div class="lab">Event log</div><table style="margin-top:8px"><tbody>'+g.log.slice(0,10).map(l=>'<tr><td style="width:70px">'+(l.ok?'<span class="badge g">'+esc(l.ref)+'</span>':'<span class="badge a">Gap</span>')+'</td><td>'+esc(l.t)+'</td></tr>').join('')+'</tbody></table></section>':'')+
+  '<p class="note">Matching is literal and needs two independent signals before it will claim a rule covers an event, so a near miss is reported as a gap rather than forced into the closest rule.</p>';
+};
+WIRE.gaps=()=>{
+  document.querySelectorAll('[data-gx]').forEach(b=>b.onclick=()=>{$('gev').value=GEX[+b.dataset.gx];});
+  const seg=(el,set)=>$(el).onclick=e=>{const b=e.target.closest('button');if(!b)return;[...$(el).querySelectorAll('button')].forEach(x=>x.setAttribute('aria-pressed',String(x===b)));set(b.dataset.v);};
+  seg('gm',v=>gMoney=v);seg('gs',v=>gSafety=v);
+  $('gclr').onclick=()=>{gOut='';render();};
+  $('ggo').onclick=()=>{
+    const t=$('gev').value.trim();
+    if(t.length<12){$('gerr').textContent='Describe the event in a sentence first.';return;}
+    const m=match(t),steps=stepsFor(gMoney,gSafety,!!m),short=t.length>110?t.slice(0,107)+'…':t;
+    S.gaps.events++;
+    if(m){
+      S.gaps.matched++;S.gaps.log.unshift({ok:true,ref:m.rule.ref,t:short});
+      gOut='<section class="verdict"><div class="vhead g"><span class="badge g">Covered</span><div><div class="vtitle">'+esc(m.rule.t)+'</div><div class="vmeta">'+esc(m.rule.ref)+' · matched on '+m.score+' signals</div></div></div><div class="vbody">'+
+      '<div class="cols"><div><div class="lab">What the rule says to do</div><div class="v">'+esc(m.rule.d)+'</div></div><div><div class="lab">Escalate when</div><div class="v">'+esc(m.rule.e)+'</div></div></div>'+
+      '<div class="box"><div class="lab">Recorded, and who is told</div><div style="margin-top:6px;font-size:13.5px;line-height:1.6">'+esc(m.rule.r)+'</div></div>'+
+      '<div class="box"><div class="lab">The stack that applies</div>'+ladder(steps)+'</div>'+
+      '<p class="note" style="margin-top:12px">Step 0 found a rule, so the agent does not form a judgement. It runs the rule.</p></div></section>';
+      gPending=null;
+    }else{
+      S.gaps.open++;S.gaps.log.unshift({ok:false,ref:'GAP',t:short});
+      const ref='E-'+String(16+S.gaps.adopted.length+1).padStart(2,'0');
+      const trg=t.replace(/\s+/g,' ').replace(/\.$/,'');const tr=trg.length>120?trg.slice(0,117)+'…':trg;
+      const body=gSafety==='y'?"the tower stops further movement and secures the evidence before any cost question is raised, informs the customer and the quality contact the same day, and records the decision and its basis.":
+        gMoney==='y'?"the tower costs every compliant option, sends them to the customer with the cost of each and a decision deadline, takes only the action that is reversible under either answer in the meantime, and records what was sent and when.":
+        "the tower acts within its mandate, runs any chase in parallel rather than in sequence, informs the customer of what was found and what was done, and records the action against this rule.";
+      gPending={ref:ref,t:tr,k:tr.toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w.length>4).slice(0,6),
+        d:"Where "+tr.charAt(0).toLowerCase()+tr.slice(1)+", "+body,
+        e:gSafety==='y'?"Always":gMoney==='y'?"Every occurrence, before any cost is incurred":"Where it recurs in the same market or lane",
+        r:"The event, the action taken, who was told and when, and the gap this rule closed",own:true};
+      gOut='<section class="verdict"><div class="vhead a"><span class="badge a">Gap</span><div><div class="vtitle">'+esc(short)+'</div><div class="vmeta">No rule covers this · raised '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'</div></div></div><div class="vbody">'+
+      '<div class="cols"><div><div class="lab">What the agent does meanwhile</div><div class="v">'+esc(holding(gMoney,gSafety))+'</div></div>'+
+      '<div><div class="lab">Why a finding, not a decision</div><div class="v">Step 0 found nothing, so step 10 applies. The output is a gap against the SOP plus a reversible holding action, never an improvised call.</div></div></div>'+
+      '<div class="box"><div class="lab">The stack that applies</div>'+ladder(steps)+'</div>'+
+      '<div class="box"><div class="lab">Proposed rule · '+esc(ref)+'</div><div id="gdraft" contenteditable="true" spellcheck="false" style="outline:none;margin-top:6px;font-size:13.5px;line-height:1.65">'+esc(gPending.d)+'</div>'+
+      '<div class="btnrow"><button class="btn" id="gadopt">Adopt into SOP</button><button class="btn sec" id="greject">Reject</button></div></div></div></section>';
+    }
+    save();render();
+    if(gPending){
+      $('gadopt').onclick=()=>{gPending.d=$('gdraft').textContent.trim()||gPending.d;S.gaps.adopted.push(gPending);S.gaps.open=Math.max(0,S.gaps.open-1);gPending=null;
+        gOut='<section class="verdict"><div class="vhead g"><span class="badge g">Adopted</span><div><div class="vtitle">The rule is in force</div><div class="vmeta">Coverage and the rule count have moved. The same event now comes back covered.</div></div></div></section>';save();render();};
+      $('greject').onclick=()=>{S.gaps.open=Math.max(0,S.gaps.open-1);gPending=null;gOut='';save();render();};
+    }
+  };
+};
+
+/* ---------- DECISIONS ---------- */
+const recLabel=d=>d.agent==='surface'?'Surface, do not pick':(d.agent.length>1?'Options '+d.agent.split('').join(' and '):'Option '+d.agent);
+const agreed=(d,c)=>d.agent==='surface'?(c==='surface'?'Agree':'Overturn'):(c==='surface'?'Overturn':(d.agent.includes(c)?'Agree':'Overturn'));
+VIEW.decisions=()=>{
+  if(S.dec.i>=DECISIONS.length){
+    const a=S.dec.calls.filter(c=>c.verdict==='Agree').length,n=S.dec.calls.length;
+    const rows=S.dec.calls.map(c=>c.id+'\t'+c.choice+'\t'+c.agent+'\t'+c.verdict).join('\n');
+    return head('Queue complete','Twelve calls made','')+
+    '<section class="card">'+tiles([['Agreed',a+' / '+n],['Overturned',n-a],['Agreement',(n?Math.round(a/n*100):0)+'%']])+
+    '<p class="say" style="margin-top:14px">This is the number that says whether the ruleset reproduces your judgement. Below it, the calls as rows to paste into the corpus.</p>'+
+    '<pre class="out" id="drows">'+esc(rows)+'</pre>'+
+    '<div class="btnrow"><button class="btn" id="dcopy">Copy rows</button><button class="btn sec" id="dagain">Start over</button><span class="say" id="dsaid"></span></div></section>';
+  }
+  const d=DECISIONS[S.dec.i],sRec=d.agent==='surface';
+  const card=o=>{const rec=!sRec&&d.agent.includes(o.l);
+    return '<div class="opt'+(rec?' rec':'')+'"><div><span class="badge '+(rec?'b':'n')+'">'+(rec?'Agent recommends':'Option '+o.l)+'</span><div class="n">'+esc(o.t)+'</div></div><div class="cost">'+esc(o.n)+'</div><div class="d">'+esc(o.d)+'</div><button data-c="'+o.l+'">Approve</button></div>';};
+  return head(d.id+' · '+d.dom+' · '+d.ref,d.title,'',
+    '<div class="tile" style="flex:none;background:var(--amberbg);border-color:var(--amberln)"><div class="lab" style="color:var(--amber)">In queue</div><div class="n" style="color:var(--amber)">'+(DECISIONS.length-S.dec.i)+'</div><div class="d" style="color:var(--amber)">'+S.dec.i+' of '+DECISIONS.length+' called</div></div>')+
+  '<p class="lede">'+esc(d.sc)+' <b>'+esc(d.dp)+'</b></p>'+
+  '<section class="card" style="display:flex;gap:26px;flex-wrap:wrap"><div style="flex:1;min-width:250px"><div class="lab">Why you are seeing this</div><div style="font-size:13px;margin-top:6px;line-height:1.55">'+esc(d.why)+'</div></div>'+
+  '<div style="flex:1;min-width:250px"><div class="lab">What the agent has already done</div><div style="font-size:13px;margin-top:6px;line-height:1.8;color:var(--mute)">'+d.did.map((x,n)=>'<span style="color:var(--faint);font-variant-numeric:tabular-nums;margin-right:8px">'+clock(n)+'</span>'+esc(x)).join('<br>')+'</div></div></section>'+
+  '<div class="grid3">'+d.opts.map(card).join('')+'</div>'+
+  '<section class="card'+(sRec?'':'')+'" style="display:flex;gap:16px;align-items:center;flex-wrap:wrap'+(sRec?';border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)':'')+'">'+
+  '<div style="flex:1;min-width:250px"><span class="badge '+(sRec?'b':'n')+'">'+(sRec?'Agent recommends':'Alternative')+'</span>'+
+  '<div style="font-size:15px;font-weight:600;margin-top:8px">Surface all options, do not pick</div>'+
+  '<div style="font-size:12.5px;color:var(--mute);margin-top:4px;line-height:1.55">'+esc(sRec?d.rec:'Send the options with the cost of each and a decision deadline. Nothing is committed until they answer.')+'</div></div>'+
+  '<button class="btn'+(sRec?'':' sec')+'" data-c="surface">Surface</button></section>'+
+  (sRec?'':'<section class="card"><div class="lab">The agent\'s call</div><div style="font-size:13px;margin-top:6px;line-height:1.55">'+esc(d.rec)+'</div></section>')+
+  '<p class="note">The tower does not choose. It makes the choice cheap to make — options costed and put in front of the person whose money it is.</p>';
+};
+WIRE.decisions=()=>{
+  if(S.dec.i>=DECISIONS.length){
+    const rows=S.dec.calls.map(c=>c.id+'\t'+c.choice+'\t'+c.agent+'\t'+c.verdict).join('\n');
+    $('dcopy').onclick=async()=>{try{await navigator.clipboard.writeText(rows);$('dsaid').textContent='Copied.';}catch(e){$('dsaid').textContent='Select the rows and copy.';}};
+    $('dagain').onclick=()=>{S.dec={i:0,calls:[]};save();render();};
+    return;
+  }
+  const d=DECISIONS[S.dec.i];
+  document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{
+    const c=b.dataset.c;
+    S.dec.calls.push({id:d.id,choice:c==='surface'?'Surface':('Option '+c),agent:recLabel(d),verdict:agreed(d,c)});
+    S.dec.i++;save();render();
+  });
+};
+/* ---------- COST OPTIMISATION ---------- */
+let costRows=[];
+VIEW.cost=()=>{
+  const lanes={};
+  costRows.forEach(r=>{(lanes[r.lane]=lanes[r.lane]||[]).push(r);});
+  let totSave=0,out=[];
+  Object.entries(lanes).forEach(([lane,rs])=>{
+    const cur=rs.find(r=>r.cur)||rs[0];
+    const best=rs.reduce((a,b)=>b.rate<a.rate?b:a,rs[0]);
+    const vol=cur.vol||0, save=(cur.rate-best.rate)*vol;
+    totSave+=save; out.push({lane,cur,best,vol,save});
+  });
+  out.sort((a,b)=>b.save-a.save);
+  return head('Where the rate card is not the price paid','Cost optimisation','Paste a rate table and the volume behind it. The arithmetic is trivial; doing it per lane, every month, is the part that does not happen.')+
+  tiles([['Annualised saving',money(totSave*12)],['Monthly saving',money(totSave)],['Lanes compared',out.length]])+
+  '<section class="card"><div class="lab">Paste the rate table</div>'+
+  '<textarea id="cin" placeholder="lane | carrier | rate | monthly volume | * marks the incumbent&#10;SIN-RTM | Carrier A | 1850 | 40 | *&#10;SIN-RTM | Carrier B | 1620 | 40&#10;SIN-LAX | Carrier A | 2240 | 25 | *&#10;SIN-LAX | Carrier C | 2180 | 25"></textarea>'+
+  '<div class="chips"><button class="chip" id="csample">Load a sample table</button></div>'+
+  '<div class="btnrow"><button class="btn" id="crun">Compare</button><button class="btn sec" id="cclear">Clear</button><span class="err" id="csay"></span></div>'+
+  '<p class="note" style="margin-top:10px">Rates are the customer\'s commercial data. This runs entirely in the page and nothing typed here leaves it, which is the honest answer to the question every shipper asks first.</p></section>'+
+  (out.length?'<section class="card"><div class="lab">By saving</div><table style="margin-top:8px"><thead><tr><th>Lane</th><th>Incumbent</th><th class="num">Rate</th><th>Cheapest</th><th class="num">Rate</th><th class="num">Vol</th><th class="num">Monthly</th></tr></thead><tbody>'+
+   out.map(r=>'<tr><td><b>'+esc(r.lane)+'</b></td><td>'+esc(r.cur.carrier)+'</td><td class="num">'+money(r.cur.rate)+'</td><td>'+(r.best.carrier===r.cur.carrier?'<span class="say">already cheapest</span>':'<b>'+esc(r.best.carrier)+'</b>')+'</td><td class="num">'+money(r.best.rate)+'</td><td class="num">'+r.vol+'</td><td class="num">'+(r.save>0?'<b style="color:var(--green)">'+money(r.save)+'</b>':'—')+'</td></tr>').join('')+
+   '</tbody></table><p class="note" style="margin-top:12px">A saving on paper is not a saving. Switching a lane is a contractual change, so it goes to the customer with the service consequence beside the number, never actioned by the tower.</p></section>'
+   :'<div class="empty">Nothing compared yet. Paste a rate table, or load the sample.</div>');
+};
+WIRE.cost=()=>{
+  $('csample').onclick=()=>{$('cin').value=["SIN-RTM | Carrier A | 1850 | 40 | *","SIN-RTM | Carrier B | 1620 | 40","SIN-RTM | Carrier C | 1735 | 40",
+   "SIN-LAX | Carrier A | 2240 | 25 | *","SIN-LAX | Carrier C | 2180 | 25","SIN-HAM | Carrier B | 1910 | 18 | *","SIN-HAM | Carrier A | 2050 | 18",
+   "PKG-LAX | Carrier C | 2410 | 12 | *","PKG-LAX | Carrier B | 2090 | 12"].join('\n');};
+  $('cclear').onclick=()=>{costRows=[];render();};
+  $('crun').onclick=()=>{
+    const rows=[];
+    parseLines($('cin').value).forEach(l=>{
+      const c=splitCols(l); if(c.length<3)return;
+      const rate=parseFloat(c[2]); if(isNaN(rate))return;
+      rows.push({lane:c[0],carrier:c[1],rate:rate,vol:parseFloat(c[3])||0,cur:/\*/.test(c.slice(4).join(' '))});
+    });
+    if(!rows.length){$('csay').textContent='Needs lines of lane, carrier and rate.';return;}
+    costRows=rows;render();
+  };
+};
+
+/* ---------- RISK MONITOR ---------- */
+VIEW.risk=()=>{
+  const q=S.queue.filter(x=>!x.done);
+  const withExp=S.risk.map(r=>{
+    const hits=q.filter(x=>norm(x.t+' '+x.id).includes(' '+norm(r.where).trim()+' ')||norm(x.id).includes(norm(r.where).trim()));
+    return Object.assign({},r,{hits:hits.length});
+  });
+  const soon=withExp.filter(r=>r.days<=7).length;
+  return head('Announced, not yet arrived','Risk monitor','A watchlist of announced events against the lanes in the queue. Entries are kept by hand: a live feed is an integration, and this does not pretend to have one.')+
+  tiles([['On watch',S.risk.length],['Inside seven days',soon],['Queue items exposed',withExp.reduce((a,r)=>a+r.hits,0)]])+
+  '<section class="card"><div class="lab">Add to the watchlist</div>'+
+  '<div class="row3" style="margin-top:9px"><input id="rwhere" placeholder="Port, lane or origin, e.g. transhipment"><input id="rwhat" placeholder="What, e.g. announced strike"><input id="rdate" type="date" aria-label="Starts"></div>'+
+  '<div class="btnrow"><button class="btn" id="radd">Add</button><button class="btn sec" id="rclear">Clear</button><span class="err" id="rsay"></span></div></section>'+
+  (withExp.length?'<section class="card"><div class="lab">Watchlist</div><table style="margin-top:8px"><thead><tr><th>Where</th><th>What</th><th>Starts</th><th class="num">Days</th><th class="num">Exposed</th><th></th></tr></thead><tbody>'+
+   withExp.map((r,i)=>'<tr><td><b>'+esc(r.where)+'</b></td><td>'+esc(r.what)+'</td><td>'+esc(r.start)+'</td><td class="num">'+(r.days<0?'<span class="say">passed</span>':'<b'+(r.days<=7?' style="color:var(--amber)"':'')+'>'+r.days+'</b>')+'</td>'+
+   '<td class="num">'+(r.hits?'<span class="badge a">'+r.hits+'</span>':'0')+'</td><td><button class="btn sec" data-rdel="'+i+'">Remove</button></td></tr>').join('')+'</tbody></table>'+
+   '<p class="note" style="margin-top:12px">Rule 1 decides what happens next. Re-routing is a cost event, so the exposure list and the options go to the customer with a decision deadline; the tower does not re-route on its own authority.</p></section>'
+   :'<div class="empty">Nothing on watch. Add an announced event and the lanes it touches.</div>');
+};
+WIRE.risk=()=>{
+  $('rclear').onclick=()=>{S.risk=[];save();render();};
+  $('radd').onclick=()=>{
+    const w=$('rwhere').value.trim(),t=$('rwhat').value.trim(),d=$('rdate').value;
+    if(!w||!t||!d){$('rsay').textContent='Needs where, what and a start date.';return;}
+    S.risk.unshift({where:w,what:t,start:d,days:Math.ceil((new Date(d+'T00:00:00')-Date.now())/86400000)});save();render();
+  };
+  document.querySelectorAll('[data-rdel]').forEach(b=>b.onclick=()=>{S.risk.splice(+b.dataset.rdel,1);save();render();});
+};
+
+/* ---------- MARITIME INSIGHTS ---------- */
+VIEW.maritime=()=>{
+  const rows=S.mar.map(r=>Object.assign({},r,{ch:r.prev?((r.val-r.prev)/r.prev*100):0}));
+  const up=rows.filter(r=>r.ch>0).length;
+  return head('The market behind the rate','Maritime insights','Indices and benchmarks entered by hand. A live feed is an integration; what matters first is that the number sits beside the lane it explains.')+
+  tiles([['Tracked',rows.length],['Rising',up],['Falling',rows.length-up]])+
+  '<section class="card"><div class="lab">Add a reading</div>'+
+  '<div class="row3" style="margin-top:9px"><input id="mname" placeholder="Index or lane, e.g. SCFI composite"><input id="mval" placeholder="This week" inputmode="decimal"><input id="mprev" placeholder="Last week" inputmode="decimal"><input id="mnote" placeholder="Note, optional"></div>'+
+  '<div class="btnrow"><button class="btn" id="madd">Add</button><button class="btn sec" id="mclear">Clear</button><span class="err" id="msay"></span></div></section>'+
+  (rows.length?'<section class="card"><div class="lab">Readings</div><table style="margin-top:8px"><thead><tr><th>Index</th><th class="num">This week</th><th class="num">Last week</th><th class="num">Change</th><th>Note</th><th></th></tr></thead><tbody>'+
+   rows.map((r,i)=>'<tr><td><b>'+esc(r.name)+'</b></td><td class="num">'+r.val.toLocaleString('en-US')+'</td><td class="num">'+(r.prev?r.prev.toLocaleString('en-US'):'—')+'</td>'+
+   '<td class="num">'+(r.prev?'<b style="color:'+(r.ch>0?'var(--amber)':'var(--green)')+'">'+(r.ch>0?'+':'')+r.ch.toFixed(1)+'%</b>':'—')+'</td><td>'+esc(r.note||'')+'</td>'+
+   '<td><button class="btn sec" data-mdel="'+i+'">Remove</button></td></tr>').join('')+'</tbody></table>'+
+   '<p class="note" style="margin-top:12px">A rising index is not a reason to act. It is the context a rate conversation needs, and the reason a cost saving found today may not survive the next contract round.</p></section>'
+   :'<div class="empty">No readings yet.</div>');
+};
+WIRE.maritime=()=>{
+  $('mclear').onclick=()=>{S.mar=[];save();render();};
+  $('madd').onclick=()=>{
+    const n=$('mname').value.trim(),v=parseFloat($('mval').value),p=parseFloat($('mprev').value);
+    if(!n||isNaN(v)){$('msay').textContent='Needs a name and this week\'s value.';return;}
+    S.mar.unshift({name:n,val:v,prev:isNaN(p)?0:p,note:$('mnote').value.trim()});save();render();
+  };
+  document.querySelectorAll('[data-mdel]').forEach(b=>b.onclick=()=>{S.mar.splice(+b.dataset.mdel,1);save();render();});
+};
+
+/* ---------- COMMAND ---------- */
+VIEW.command=()=>{
+  const c=counts(),g=S.gaps,pct=g.events?Math.round(g.matched/g.events*100):null;
+  const exposure=S.dd.reduce((a,r)=>a+r.exp,0),booked=S.ledger.reduce((a,r)=>a+r.amt,0);
+  const a=S.dec.calls.filter(x=>x.verdict==='Agree').length,n=S.dec.calls.length;
+  const urgent=S.risk.filter(r=>r.days<=7).length;
+  const live=[];
+  if(c.queue)live.push(c.queue+' event'+(c.queue===1?'':'s')+' open in the queue');
+  if(c.gaps)live.push(c.gaps+' gap'+(c.gaps===1?'':'s')+' raised and not closed');
+  if(c.decisions)live.push(c.decisions+' decision'+(c.decisions===1?'':'s')+' waiting on a call');
+  if(exposure>0)live.push(money(exposure)+' of demurrage exposure running');
+  if(urgent)live.push(urgent+' watchlist event'+(urgent===1?'':'s')+' inside seven days');
+  return head('Where the account stands','Command','Everything on this page is computed from what the other screens hold. Nothing is illustrative.')+
+  tiles([['Queue open',c.queue],['Gaps open',c.gaps],['Decisions waiting',c.decisions],['Rule coverage',pct===null?'–':pct+'%']])+
+  tiles([['Demurrage exposure',money(exposure)],['Booked to ledger',money(booked)],['Agreement with the agent',n?Math.round(a/n*100)+'%':'–',n?a+' of '+n+' calls':'no calls yet']])+
+  '<section class="card"><div class="lab">What needs a person today</div>'+
+  (live.length?'<ul style="margin:10px 0 0;padding-left:18px;font-size:13.5px;line-height:1.9">'+live.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>'
+   :'<p class="say" style="margin-top:10px">Nothing open. Load a day into the queue to see the tower work.</p>')+
+  '</section>'+
+  '<section class="card"><div class="lab">What runs here, and what does not</div>'+
+  '<div class="row3" style="margin-top:10px"><div style="flex:1;min-width:230px"><b style="font-size:13px">Running on real logic</b><div class="say" style="margin-top:5px;line-height:1.7">Queue · Decisions · SOP gaps · Commercial ledger · Demurrage &amp; detention · Cost optimisation</div></div>'+
+  '<div style="flex:1;min-width:230px"><b style="font-size:13px">Running on entries you keep</b><div class="say" style="margin-top:5px;line-height:1.7">Risk monitor · Maritime insights. Both need an outside feed to be automatic, and neither pretends to have one.</div></div>'+
+  '<div style="flex:1;min-width:230px"><b style="font-size:13px">Not here yet</b><div class="say" style="margin-top:5px;line-height:1.7">Carrier milestone ingestion, order data and rate cards by integration. Day one is a mailbox and a pasted file.</div></div></div></section>';
+};
+
+/* ---------- THE CASE ---------- */
+VIEW.pitch=()=>{
+  const g=S.gaps,pct=g.events?Math.round(g.matched/g.events*100):null;
+  return head('Why this is different','The case','')+
+  '<section class="card"><div class="lab">The claim</div><p style="font-size:15px;line-height:1.65;margin:9px 0 0;max-width:46em">A control tower cannot assert decision rights. It can only read them. Most engagements fail there — not on the feed, not on the software, but because nobody wrote down who decides.</p></section>'+
+  '<div class="row3"><section class="card" style="flex:1;min-width:250px"><div class="lab">What the agent will not do</div><div style="font-size:13px;line-height:1.75;margin-top:9px">Spend the customer\'s money without approval.<br>Set a threshold, tolerance or budget.<br>Reduce what the customer sees.<br>Improvise where no rule covers the event.<br>Move the date of a recorded event.</div></section>'+
+  '<section class="card" style="flex:1;min-width:250px"><div class="lab">What it does instead</div><div style="font-size:13px;line-height:1.75;margin-top:9px">Checks what was agreed before it reasons.<br>Costs the options and puts them in front of whoever pays.<br>Holds the reversible action while it waits.<br>Raises a gap and drafts the missing rule.<br>Prices the event into the next negotiation.</div></section>'+
+  '<section class="card" style="flex:1;min-width:250px"><div class="lab">Why coverage rises</div><div style="font-size:13px;line-height:1.75;margin-top:9px">Every gap produces a candidate rule from a real event. Adopt it and the next occurrence is covered. A platform that only resolves exceptions never closes the thing that caused them.</div></section></div>'+
+  '<section class="card"><div class="lab">From this session, not from a brochure</div>'+
+  tiles([['Rules in force',16+g.adopted.length],['Events checked',g.events],['Coverage',pct===null?'–':pct+'%'],['Decisions called',S.dec.calls.length]])+
+  '<p class="note" style="margin-top:12px">These numbers come from what you have done in this page. An empty set is an empty set: the screen does not invent a demo.</p></section>'+
+  '<section class="card"><div class="lab">The honest limits</div><p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">There is no carrier feed. Events arrive by paste or by mailbox, which is what a first client can actually supply. Matching is literal keyword work and reports a near miss as a gap rather than forcing it into the closest rule. Risk and maritime are watchlists kept by hand. None of that stops the tower running; all of it is cheaper to fix once a real operation is behind it.</p></section>';
+};
+render();
+</script></body></html>
