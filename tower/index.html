@@ -449,16 +449,16 @@ function bookCost(ref,cause,party,amount,recoverable){
   S.ledger=S.ledger.slice(0,200);
 }
 const SCREENS=[
- {k:'command',n:'Bridge',pill:null},
- {k:'queue',n:'Intake',pill:null},
- {k:'decisions',n:'Escalations',pill:null},
- {k:'gaps',n:'Uncovered',pill:null},
- {k:'ledger',n:'Ledger',pill:null},
- {k:'risk',n:'Disruption',pill:null},
- {k:'maritime',n:'Ocean',pill:null},
- {k:'dd',n:'Freetime',pill:null},
- {k:'cost',n:'Leakage',pill:null},
- {k:'pitch',n:'Charter',pill:null}
+ {k:'command',n:'Live',pill:null},
+ {k:'queue',n:'Events',pill:null},
+ {k:'decisions',n:'Decisions',pill:null},
+ {k:'gaps',n:'Gaps',pill:null},
+ {k:'ledger',n:'Cost',pill:null},
+ {k:'risk',n:'Risk',pill:null},
+ {k:'maritime',n:'Market',pill:null},
+ {k:'dd',n:'Demurrage',pill:null},
+ {k:'cost',n:'Savings',pill:null},
+ {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
   return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0};
@@ -585,7 +585,7 @@ const VIEW={},WIRE={};
 VIEW.queue=()=>{
   const open=S.queue.filter(q=>!q.done),done=S.queue.filter(q=>q.done);
   const gaps=open.filter(q=>!q.ref).length;
-  return head('Exception queue','Intake','One line per event. The tower applies step 0 to each, sorts by what closes first, and marks anything no rule covers.','<div class="btnrow" style="margin:0"><button class="btn sec" id="qexport">Export log</button></div>')+
+  return head('Exception queue','Events','One line per event. The tower applies step 0 to each, sorts by what closes first, and marks anything no rule covers.','<div class="btnrow" style="margin:0"><button class="btn sec" id="qexport">Export log</button></div>')+
   tiles([['In queue',open.length],['No rule covers',gaps],['Worked',done.length]])+
   '<section class="card"><div class="lab">Paste the day\'s events</div>'+
   '<textarea id="qin" placeholder="SG-OC-44990 | Container held at customs on an HS code discrepancy, free time expires in three days&#10;TH-AR-10233 | Temperature excursion logged on the reefer overnight&#10;MY-LM-88120 | Forty deliveries marked attempted-no-access in one postcode"></textarea>'+
@@ -676,7 +676,7 @@ VIEW.ledger=()=>{
   const byCause={}; S.ledger.forEach(r=>{byCause[r.cause]=(byCause[r.cause]||0)+r.amt;});
   const top=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,5);
   const mx=Math.max(1,...Object.values(byCause));
-  return head('Every exception has a price','Ledger','Cost booked against cause and party as it happens, so the next negotiation opens with a number rather than an impression.')+
+  return head('Every exception has a price','Cost','Cost booked against cause and party as it happens, so the next negotiation opens with a number rather than an impression.')+
   tiles([['Booked',money(tot)],['Recoverable',money(rec)],['Entries',S.ledger.length]])+
   '<section class="card"><div class="lab">Book a cost</div>'+
   '<div class="row3" style="margin-top:9px"><input id="lref" placeholder="Shipment ref"><input id="lcause" placeholder="Cause, e.g. supplier document delay"><input id="lparty" placeholder="Party, e.g. Supplier"><input id="lamt" placeholder="Amount USD" inputmode="decimal"></div>'+
@@ -702,7 +702,7 @@ WIRE.ledger=()=>{
 /* ---------- DEMURRAGE & DETENTION ---------- */
 VIEW.dd=()=>{
   const tot=S.dd.reduce((a,r)=>a+r.exp,0), atrisk=S.dd.filter(r=>r.days>0).length;
-  return head('Free time is a contract term, not a number','Freetime','Free time is whatever the tariff or service contract defines. Enter it per container and the exposure is arithmetic, which is the part nobody does until the invoice arrives.')+
+  return head('Free time is a contract term, not a number','Demurrage','Free time is whatever the tariff or service contract defines. Enter it per container and the exposure is arithmetic, which is the part nobody does until the invoice arrives.')+
   tiles([['Exposure',money(tot)],['Past free time',atrisk],['Containers tracked',S.dd.length]])+
   '<section class="card"><div class="lab">Add containers</div>'+
   '<div class="row3" style="margin-top:9px"><input id="dref" placeholder="Container or shipment ref"><input id="dstart" type="date" aria-label="Clock start"><input id="dfree" placeholder="Free days per the tariff" inputmode="numeric"><input id="drate" placeholder="Daily rate USD" inputmode="decimal"><input id="dqty" placeholder="Containers" inputmode="numeric" value="1"></div>'+
@@ -736,7 +736,7 @@ const GEX=["Container held at customs on an HS code discrepancy, free time expir
 "The customer's own system and the tower disagree on a measured event, and both sides are confident"];
 VIEW.gaps=()=>{
   const g=S.gaps,pct=g.events?Math.round(g.matched/g.events*100):null;
-  return head('Events no rule covered','Uncovered','The agent holds the reversible action and raises the gap. It does not improvise.')+
+  return head('Events no rule covered','Gaps','The agent holds the reversible action and raises the gap. It does not improvise.')+
   tiles([['Coverage',pct===null?'–':pct+'%',g.events?g.matched+' of '+g.events+' matched a rule':'no events yet'],
          ['Rules in force',g.adopted.length?('16 → '+(16+g.adopted.length)):'16',g.adopted.length?g.adopted.length+' adopted from a real event':'16 at start'],
          ['Open gaps',g.open,'raised and not yet closed']])+
@@ -854,7 +854,7 @@ VIEW.cost=()=>{
     totSave+=save; out.push({lane,cur,best,vol,save});
   });
   out.sort((a,b)=>b.save-a.save);
-  return head('Where the rate card is not the price paid','Leakage','Paste a rate table and the volume behind it. The arithmetic is trivial; doing it per lane, every month, is the part that does not happen.')+
+  return head('Where the rate card is not the price paid','Savings','Paste a rate table and the volume behind it. The arithmetic is trivial; doing it per lane, every month, is the part that does not happen.')+
   tiles([['Annualised saving',money(totSave*12)],['Monthly saving',money(totSave)],['Lanes compared',out.length]])+
   '<section class="card"><div class="lab">Paste the rate table</div>'+
   '<textarea id="cin" placeholder="lane | carrier | rate | monthly volume | * marks the incumbent&#10;SIN-RTM | Carrier A | 1850 | 40 | *&#10;SIN-RTM | Carrier B | 1620 | 40&#10;SIN-LAX | Carrier A | 2240 | 25 | *&#10;SIN-LAX | Carrier C | 2180 | 25"></textarea>'+
@@ -891,7 +891,7 @@ VIEW.risk=()=>{
     return Object.assign({},r,{hits:hits.length});
   });
   const soon=withExp.filter(r=>r.days<=7).length;
-  return head('Announced, not yet arrived','Disruption','A watchlist of announced events against the lanes in the queue. Entries are kept by hand: a live feed is an integration, and this does not pretend to have one.')+
+  return head('Announced, not yet arrived','Risk','A watchlist of announced events against the lanes in the queue. Entries are kept by hand: a live feed is an integration, and this does not pretend to have one.')+
   tiles([['On watch',S.risk.length],['Inside seven days',soon],['Queue items exposed',withExp.reduce((a,r)=>a+r.hits,0)]])+
   '<section class="card"><div class="lab">Add to the watchlist</div>'+
   '<div class="row3" style="margin-top:9px"><input id="rwhere" placeholder="Port, lane or origin, e.g. transhipment"><input id="rwhat" placeholder="What, e.g. announced strike"><input id="rdate" type="date" aria-label="Starts"></div>'+
@@ -916,7 +916,7 @@ WIRE.risk=()=>{
 VIEW.maritime=()=>{
   const rows=S.mar.map(r=>Object.assign({},r,{ch:r.prev?((r.val-r.prev)/r.prev*100):0}));
   const up=rows.filter(r=>r.ch>0).length;
-  return head('The market behind the rate','Ocean','Indices and benchmarks entered by hand. A live feed is an integration; what matters first is that the number sits beside the lane it explains.')+
+  return head('The market behind the rate','Market','Indices and benchmarks entered by hand. A live feed is an integration; what matters first is that the number sits beside the lane it explains.')+
   tiles([['Tracked',rows.length],['Rising',up],['Falling',rows.length-up]])+
   '<section class="card"><div class="lab">Add a reading</div>'+
   '<div class="row3" style="margin-top:9px"><input id="mname" placeholder="Index or lane, e.g. SCFI composite"><input id="mval" placeholder="This week" inputmode="decimal"><input id="mprev" placeholder="Last week" inputmode="decimal"><input id="mnote" placeholder="Note, optional"></div>'+
@@ -961,7 +961,7 @@ VIEW.command=()=>{
   if(urgent)live.push([urgent+' watchlist event'+(urgent===1?'':'s')+' inside seven days','Hand-kept entries',0]);
   if(!live.length)live.push(['Nothing open','Load a day into the queue to see the tower work',1]);
   const places=new Set();S.queue.forEach(x=>{const m=/^([A-Z]{2})[-_]/.exec(String(x.id||''));if(m&&PORTS[m[1]])places.add(m[1]);});
-  return head('Where the account stands','Bridge','Everything on this page is computed from what the other screens hold. Nothing is illustrative.')+
+  return head('Where the account stands','Live','Everything on this page is computed from what the other screens hold. Nothing is illustrative.')+
   '<section class="card mapcard"><div class="mapwrap">'+worldMap()+
    '<div class="mapover">'+
     '<div class="mo"><div class="n">'+tot+'</div><div class="d">EVENTS</div></div>'+
@@ -973,7 +973,7 @@ VIEW.command=()=>{
     '<span><b style="background:var(--amber)"></b>open</span>'+
     '<span><b style="background:var(--red)"></b>no rule</span></div>'+
    (modeLegend()?'<div class="maplegend modes">'+modeLegend()+'</div>':'')+'</div>'+
-   '<div class="mapnote">'+(tot?'Each marker is placed from the country code in the event reference and sized by how many events it carries. Lines run to the tower, because every exception is coordinated from one place rather than resolved locally. Lane colour and curve are the mode, read from the reference: air arcs highest, ocean curves, road and rail run flat.':'No events loaded. Intake takes a pasted day, or runs a sample.')+'</div></section>'+
+   '<div class="mapnote">'+(tot?'Each marker is placed from the country code in the event reference and sized by how many events it carries. Lines run to the tower, because every exception is coordinated from one place rather than resolved locally. Lane colour and curve are the mode, read from the reference: air arcs highest, ocean curves, road and rail run flat.':'No events loaded. The Events screen takes a pasted day, a file, or a sample.')+'</div></section>'+
   '<section class="card hero"><div class="heroring">'+ring(pct,116)+
    '<div class="herolab">Rule coverage<span>'+(cov.seen?cov.seen+' events checked \u00b7 '+rules.length+' rules in force':'no events checked yet')+'</span></div></div>'+
    '<div class="herostats">'+
@@ -1007,7 +1007,7 @@ VIEW.command=()=>{
 /* ---------- THE CASE ---------- */
 VIEW.pitch=()=>{
   const g=S.gaps,pct=coverage().pct;
-  return head('Why this is different','Charter','')+
+  return head('Why this is different','Method','')+
   '<section class="card"><div class="lab">The claim</div><p style="font-size:15px;line-height:1.65;margin:9px 0 0;max-width:46em">A control tower cannot assert decision rights. It can only read them. Most engagements fail there — not on the feed, not on the software, but because nobody wrote down who decides.</p></section>'+
   '<div class="row3"><section class="card" style="flex:1;min-width:250px"><div class="lab">What the agent will not do</div><div style="font-size:13px;line-height:1.75;margin-top:9px">Spend the customer\'s money without approval.<br>Set a threshold, tolerance or budget.<br>Reduce what the customer sees.<br>Improvise where no rule covers the event.<br>Move the date of a recorded event.</div></section>'+
   '<section class="card" style="flex:1;min-width:250px"><div class="lab">What it does instead</div><div style="font-size:13px;line-height:1.75;margin-top:9px">Checks what was agreed before it reasons.<br>Costs the options and puts them in front of whoever pays.<br>Holds the reversible action while it waits.<br>Raises a gap and drafts the missing rule.<br>Prices the event into the next negotiation.</div></section>'+
