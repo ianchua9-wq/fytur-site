@@ -647,7 +647,30 @@ WIRE.queue=()=>{
   "KR-OC-66203 | The lane on-time delivery fell from 94 to 78 percent over six weeks",
   "CN-RL-40221 | Rail service from the inland terminal is cancelled and the boxes are held at origin",
   "MY-RD-70155 | Cross-border truck held at the land checkpoint while the documents are queried"].join('\n');
-  const runSample=()=>{$('qin').value=SAMPLE;S.sample=true;triage(SAMPLE);};
+  const runSample=()=>{
+    $('qin').value=SAMPLE;S.sample=true;
+    const day=n=>new Date(Date.now()+n*86400000).toISOString().slice(0,10);
+    if(!S.ledger.length)S.ledger=[
+      {d:day(-1),ref:'SG-OC-44990',cause:'Customs classification query',party:'Supplier',amt:4200,rec:true},
+      {d:day(-1),ref:'PH-OC-21004',cause:'Detention beyond free time',party:'Carrier',amt:9850,rec:false},
+      {d:day(-2),ref:'TH-AR-10233',cause:'Temperature excursion, re-test',party:'Supplier',amt:3100,rec:true},
+      {d:day(-2),ref:'MY-OC-44877',cause:'Re-route around port strike',party:'4PL',amt:16400,rec:false},
+      {d:day(-3),ref:'VN-OC-55010',cause:'Cover freight on short shipment',party:'Supplier',amt:7300,rec:true},
+      {d:day(-4),ref:'CN-RL-40221',cause:'Rail cancellation, road substitution',party:'Carrier',amt:5600,rec:true}];
+    if(!S.dd.length)S.dd=[
+      {ref:'PH-OC-21004',start:day(-9),free:7,rate:120,qty:2,el:2,days:2,exp:480},
+      {ref:'SG-OC-44990',start:day(-5),free:7,rate:95,qty:1,el:0,days:0,exp:0},
+      {ref:'ID-AR-30118',start:day(-11),free:5,rate:140,qty:3,el:6,days:6,exp:2520}];
+    if(!S.risk.length)S.risk=[
+      {where:'Port of Shanghai',what:'Typhoon warning, berthing suspended',start:day(3),days:3},
+      {where:'Port Klang',what:'Customs system upgrade, clearance delays expected',start:day(6),days:6},
+      {where:'Busan',what:'Terminal labour action announced',start:day(12),days:12}];
+    if(!S.mar.length)S.mar=[
+      {name:'SCFI composite',val:1842,prev:1701,note:'Up on Lunar New Year pull-forward'},
+      {name:'Asia to North Europe spot, USD per FEU',val:2310,prev:2480,note:'Softening as capacity returns'},
+      {name:'Transpacific eastbound spot, USD per FEU',val:3105,prev:2890,note:'Blank sailings tightening supply'}];
+    save();triage(SAMPLE);
+  };
   $('qsample').onclick=runSample;
   if($('qsample2'))$('qsample2').onclick=runSample;
   const MAXROWS=3000;
@@ -703,7 +726,7 @@ WIRE.queue=()=>{
     dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
     dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');readFile(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0]);});
   }
-  $('qclear').onclick=()=>{S.queue=[];S.sample=false;save();render();};
+  $('qclear').onclick=()=>{if(S.sample){S.ledger=[];S.dd=[];S.risk=[];S.mar=[];}S.queue=[];S.sample=false;save();render();};
   $('qexport').onclick=()=>{
     const n=S.queue.length+S.dec.calls.length+S.gaps.adopted.length;
     if(!n){$('qsay').textContent='Nothing recorded yet.';return;}
