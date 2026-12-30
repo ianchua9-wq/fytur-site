@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Who decides — decision rights and exception procedures for a control tower | fytur</title>
+<meta name="description" content="A free starting set of decision rights and exception procedures for 4PL, lead logistics and control tower engagements, with a default for every line the agreement leaves silent.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<style>
+:root{
+  --bg:#faf9f6;--panel:#fff;--ink:#17191a;--muted:#5f6563;--line:#e4e2dc;--soft:#f1efe9;
+  --accent:#2f4f4a;
+  --s1:#a4522e;--s2:#8a6a14;--s3:#2f6b45;--s4:#2f4f4a;--s5:#3b4c77;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --serif:ui-serif,Georgia,"Iowan Old Style","Times New Roman",serif;
+  --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#121413;--panel:#1a1d1b;--ink:#eceae4;--muted:#9aa09b;--line:#2a2f2c;--soft:#1f2320;
+  --accent:#8fc2b6;
+  --s1:#d98a5f;--s2:#c9a64a;--s3:#6fb088;--s4:#7fb3a4;--s5:#8290c4;}
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 var(--sans);-webkit-font-smoothing:antialiased}
+.wrap{max-width:720px;margin:0 auto;padding:0 28px}
+header{padding:38px 0 0}
+.brand{display:flex;align-items:center;gap:13px}
+.brand svg{display:block}
+.brand .wm{font-family:var(--serif);font-size:25px;letter-spacing:-.025em;line-height:1}
+.brand .tag{font-size:10.5px;letter-spacing:.17em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+h1{font-family:var(--serif);font-weight:500;font-size:clamp(31px,5.4vw,46px);line-height:1.14;letter-spacing:-.025em;margin:62px 0 0}
+.lede{font-size:18.5px;line-height:1.55;color:var(--muted);margin:22px 0 0;max-width:38em}
+section{padding:58px 0 0}
+h2{font-size:11px;letter-spacing:.15em;text-transform:uppercase;color:var(--muted);font-weight:600;margin:0 0 20px}
+h3{font-family:var(--serif);font-weight:500;font-size:25px;letter-spacing:-.015em;margin:0 0 14px;line-height:1.25}
+p{margin:0 0 17px;max-width:38em}
+p:last-child{margin-bottom:0}
+.rule{height:1px;background:var(--line);margin:58px 0 0}
+.row{display:flex;gap:16px;align-items:flex-start;padding:17px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.dot{flex:0 0 30px;width:30px;height:30px;border-radius:7px;display:flex;align-items:center;justify-content:center;
+  font-family:var(--mono);font-size:14px;font-weight:700;color:var(--bg)}
+.row .t{flex:1;min-width:0}
+.row .n{font-weight:650;font-size:16px;letter-spacing:-.01em}
+.row .d{color:var(--muted);font-size:15px;margin-top:3px;line-height:1.5}
+.num{display:flex;gap:15px;padding:16px 0;border-bottom:1px solid var(--line);align-items:flex-start}
+.num:last-child{border-bottom:0}
+.num i{font-style:normal;font-family:var(--mono);font-size:13px;color:var(--muted);flex:0 0 20px;padding-top:3px}
+.num b{font-weight:650;letter-spacing:-.01em}
+.num .d{color:var(--muted);font-size:15px;margin-top:3px;line-height:1.5}
+.three{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.three .k{font-weight:650;margin-bottom:5px;letter-spacing:-.01em}
+.three .v{color:var(--muted);font-size:15px;line-height:1.5}
+.status{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:24px 26px}
+.status p{font-size:15.5px}
+.status .mark{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:11px}
+footer{margin-top:62px;padding:26px 0 52px;border-top:1px solid var(--line);color:var(--muted);font-size:14px;
+  display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+a{color:inherit;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px;
+  text-decoration-color:var(--line)}
+a:hover{text-decoration-color:currentColor}
+.resp{font-family:var(--serif);font-size:19px;letter-spacing:-.01em;color:var(--ink)}
+@media(max-width:620px){
+  .three{grid-template-columns:1fr;gap:18px}
+  .wrap{padding:0 20px}
+  h1{margin-top:46px}
+}
+
+.item{padding:18px 0;border-bottom:1px solid var(--line)}
+.item:last-child{border-bottom:0}
+.item .n{font-weight:650;letter-spacing:-.01em}
+.item .when{color:var(--muted);font-size:13.5px;margin-top:2px}
+.item dl{margin:11px 0 0}
+.item dt{font-family:var(--mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:10px 0 0}
+.item dd{margin:3px 0 0;font-size:15px;line-height:1.5;max-width:38em}
+.ref{font-family:var(--mono);font-size:12px;color:var(--muted);margin-right:8px}
+.crumb{font-size:13px;color:var(--muted);margin-top:26px}
+.src{padding:15px 0;border-bottom:1px solid var(--line)}
+.src:last-child{border-bottom:0}
+.src .k{font-weight:650;font-size:15px;letter-spacing:-.01em}
+.src .s{color:var(--muted);font-size:14px;margin-top:2px}
+.src .q{font-size:14.5px;margin-top:5px;color:var(--ink);line-height:1.5}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 140 110" width="44" height="35" role="img" aria-label="fytur">
+      <rect x="4" y="68" width="22" height="34" fill="var(--s1)"></rect>
+      <rect x="31" y="54" width="22" height="48" fill="var(--s2)"></rect>
+      <rect x="58" y="40" width="22" height="62" fill="var(--s3)"></rect>
+      <rect x="85" y="24" width="22" height="78" fill="var(--s4)"></rect>
+      <rect x="112" y="6" width="22" height="96" fill="var(--s5)"></rect>
+    </svg>
+    <div>
+      <div class="wm">fytur</div>
+      <div class="tag">Operating discipline</div>
+    </div>
+  </div>
+
+  <h1>Who decides.</h1>
+  <p class="lede">A starting set of decision rights and exception procedures for a 4PL, lead
+  logistics or control tower engagement. Free, with the public sources it rests on.</p>
+  <p class="crumb"><a href="/">&larr; fytur</a></p>
+</header>
+
+<div class="rule"></div>
+
+<section>
+  <h2>The gap</h2>
+  <p>A control tower cannot assert decision rights. It can only read them.</p>
+  <p>The usual explanation for a tower that underdelivers is data — no feed, a poor feed, carrier
+  codes that never normalise. That is real, and it is what gets budgeted for. It is rarely what
+  stops the thing working.</p>
+  <p>What stops it is that nobody wrote down who decides. A shipment needs premium freight to hold
+  a committed date. Whether the tower books it or asks first is not a technical question. It is a
+  line in a contract, and in most engagements that line does not exist. So the tower escalates
+  everything, the client experiences escalation as noise, and both sides conclude the technology
+  was oversold.</p>
+  <p>The conventional fix is to write the governance first. Almost nobody does, because it takes
+  months and the operation starts on Monday.</p>
+</section>
+
+<div class="rule"></div>
+
+<section>
+  <h2>How to use this</h2>
+  <p>Two columns do the work. <b>The agreement must specify</b> is the question a contract has to
+  answer. <b>Default where it is silent</b> is what happens until it does.</p>
+  <p>It does not have to be completed before an operation starts. The defaults hold from day one,
+  and each line is replaced as it is decided. Nothing here overrides a contract: where an agreement
+  already answers a line, the agreement wins and the default falls away.</p>
+  <p><a class="dl" href="/governance/fytur-governance-templates.xlsx">Download the workbook (.xlsx)</a></p>
+</section>
+
+<div class="rule"></div>
+
+<section>
+  <h2>Decision rights</h2>
+  <div class="item">
+    <div class="n">Re-book within the carrier panel, no cost change</div>
+    <div class="when">Missed cut-off, rolled booking &middot; reversible: yes</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Whether the tower may re-book inside the panel without asking, and whether “no cost change” is measured on the rate card or on landed cost.</dd>
+      <dt>Default where it is silent</dt><dd>Confirm with the customer before re-booking.</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n">Expedite or premium freight, any amount</div>
+    <div class="when">Delay threatens a committed date &middot; reversible: no</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Whether a standing budget exists, and the approval route and response time for a premium freight request.</dd>
+      <dt>Default where it is silent</dt><dd>No cost is incurred without approval.</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n">Mode change, ocean to air</div>
+    <div class="when">Recovery needed faster than sea allows &middot; reversible: no</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>That a mode change is always a cost event, and who approves it before booking.</dd>
+      <dt>Default where it is silent</dt><dd>The customer approves before anything is booked. The tower does not move first and report after.</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n">Re-route via an alternative port or lane</div>
+    <div class="when">Congestion, strike, closure &middot; reversible: partly</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Whether a cost-neutral re-route may proceed on the tower’s authority, and how cost-neutral is tested.</dd>
+      <dt>Default where it is silent</dt><dd>Treat it as a cost event. The customer approves before booking.</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n">Add or remove a carrier from the panel</div>
+    <div class="when">Performance failure or new lane &middot; reversible: yes</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Who may change panel composition, and by what process.</dd>
+      <dt>Default where it is silent</dt><dd>Contractual. The customer decides and the tower advises.</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n">Accept a duty or tax cost to release a shipment</div>
+    <div class="when">Classification or valuation dispute &middot; reversible: no</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Whether any duty or tax cost may be accepted without approval, and the escalation route when free time is short.</dd>
+      <dt>Default where it is silent</dt><dd>Confirm with the customer before accepting any duty or tax cost.</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n">Accept demurrage or detention rather than act</div>
+    <div class="when">Clock running at destination &middot; reversible: no</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>The point at which letting the clock run needs approval, and who carries the cost if nobody answers in time.</dd>
+      <dt>Default where it is silent</dt><dd>Confirm with the customer before letting the clock run.</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n">Agree a customs classification with the broker</div>
+    <div class="when">Code discrepancy at entry &middot; reversible: no</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>That classification is determined between the importer of record and the broker, and what the tower’s role in it is.</dd>
+      <dt>Default where it is silent</dt><dd>The tower is informed. It does not agree a code.</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n">Release a partial shipment or hold for completion</div>
+    <div class="when">Short ship from supplier &middot; reversible: partly</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Who decides release against hold, and the cover threshold that triggers the question.</dd>
+      <dt>Default where it is silent</dt><dd>Confirm with the customer before releasing or holding.</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n">Change a date already promised to the end customer</div>
+    <div class="when">Delay that cannot be recovered &middot; reversible: no</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Who may change a committed date, and how far ahead the warning has to come.</dd>
+      <dt>Default where it is silent</dt><dd>Confirm with the customer before anything moves.</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n">File a loss or damage claim</div>
+    <div class="when">Non-delivery, unsigned POD, damage &middot; reversible: yes</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>That the claim is the customer’s from the moment it is opened, and the tower’s filing and evidence duties.</dd>
+      <dt>Default where it is silent</dt><dd>Customer accountable throughout. The tower files and gathers the evidence.</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n">Escalate a supplier’s performance to that supplier</div>
+    <div class="when">Repeated short ships or quality holds &middot; reversible: yes</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Whether supplier quality is in scope at all, and who makes the approach.</dd>
+      <dt>Default where it is silent</dt><dd>Confirm with the customer before approaching the supplier.</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n">Set or change an exception threshold</div>
+    <div class="when">Noise, or a missed event &middot; reversible: yes</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>The threshold values themselves, and the cycle on which they are reviewed.</dd>
+      <dt>Default where it is silent</dt><dd>The customer sets the value. The tower proposes and surfaces gaps.</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n">Report an SLA breach that triggers service credits</div>
+    <div class="when">Breach of an agreed measure &middot; reversible: no</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>What counts as a breach, how it is reported, and the reporting deadline.</dd>
+      <dt>Default where it is silent</dt><dd>Report it, and confirm the reporting route where the schedule is silent.</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n">Commit to a new lane, origin or service</div>
+    <div class="when">Network change &middot; reversible: no</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Who may commit a new lane, origin or service, and the lead time required.</dd>
+      <dt>Default where it is silent</dt><dd>Contractual. The customer decides.</dd>
+    </dl>
+  </div>
+</section>
+
+<div class="rule"></div>
+
+<section>
+  <h2>Exception procedures</h2>
+  <div class="item">
+    <div class="n"><span class="ref">E-01</span>ETA change beyond the agreed tolerance</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>The tolerance value per lane or customer, and what counts as a committed date.</dd>
+      <dt>Default where it is silent</dt><dd>Any ETA change putting a committed date at risk is an exception. Confirm with the carrier, revise the plan, assess the impact.</dd>
+      <dt>Escalate when</dt><dd>A committed date is at risk</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n"><span class="ref">E-02</span>ETA improves beyond the receiving slot</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Whether an early arrival carrying a storage cost is an exception, and who holds the inbound slot.</dd>
+      <dt>Default where it is silent</dt><dd>Treat it as a divergence from plan. Propose a re-slot; the site and the customer agree it.</dd>
+      <dt>Escalate when</dt><dd>Storage cost cannot be avoided</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n"><span class="ref">E-03</span>Shipment held at customs</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Who accepts duty, tax or demurrage, and the decision turnaround the customer commits to.</dd>
+      <dt>Default where it is silent</dt><dd>Cost every compliant route and send the options with a deadline. No cost is accepted without approval.</dd>
+      <dt>Escalate when</dt><dd>Any cost acceptance, or free time close to expiry as the tariff or service contract defines it</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n"><span class="ref">E-04</span>Document discrepancy</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Whether the tower may correct at source without asking, and the cut-off it works to.</dd>
+      <dt>Default where it is silent</dt><dd>Correct at source and confirm with the broker before submission.</dd>
+      <dt>Escalate when</dt><dd>Correction not possible before cut-off</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n"><span class="ref">E-05</span>Temperature or condition excursion</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Who decides disposition, and whether protecting the goods overrides prior cost approval.</dd>
+      <dt>Default where it is silent</dt><dd>Secure the data log, stop further movement, notify the quality contact. Protecting the goods does not wait for cost approval.</dd>
+      <dt>Escalate when</dt><dd>Always</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n"><span class="ref">E-06</span>Missed cut-off or rolled booking</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Whether the tower may re-book inside the panel without asking, and how “no cost change” is measured.</dd>
+      <dt>Default where it is silent</dt><dd>Confirm with the customer before re-booking.</dd>
+      <dt>Escalate when</dt><dd>Re-booking needs premium freight or a mode change</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n"><span class="ref">E-07</span>Short ship from supplier</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Who decides release, hold or consolidate, and the cover threshold that triggers the question.</dd>
+      <dt>Default where it is silent</dt><dd>Calculate cover and send the options with freight and cover impact. Confirm before releasing or holding.</dd>
+      <dt>Escalate when</dt><dd>Always, where cover is affected</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n"><span class="ref">E-08</span>Non-delivery or unsigned proof of delivery</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>What evidence closes a disputed delivery, and the trace window before a claim is opened.</dd>
+      <dt>Default where it is silent</dt><dd>Trace to the last independent scan before any claim opens. An unsigned POD is not evidence of delivery.</dd>
+      <dt>Escalate when</dt><dd>Trace inconclusive within the window the agreement names</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n"><span class="ref">E-09</span>Damage or loss</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>That the claim is the customer’s from the moment it is opened, and the carrier’s claim window.</dd>
+      <dt>Default where it is silent</dt><dd>Customer accountable throughout. The tower files and gathers the evidence.</dd>
+      <dt>Escalate when</dt><dd>Claim contested</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n"><span class="ref">E-10</span>Carrier performance below the agreed threshold</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>The on-time threshold, which measure it is taken on, and what action is permitted once a control lane disproves the carrier’s stated cause.</dd>
+      <dt>Default where it is silent</dt><dd>Verify against a control lane, then act within the agreement. Where re-tender is not covered, propose the change and have the customer confirm it before making it.</dd>
+      <dt>Escalate when</dt><dd>The number of consecutive measured periods the agreement names</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n"><span class="ref">E-11</span>Mass false exceptions or a data quality event</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>The threshold itself, and whether any reduction in what the customer sees is ever acceptable.</dd>
+      <dt>Default where it is silent</dt><dd>Identify the source and correct the rule. Never suppress silently. Any reduction in visibility is the customer’s to accept.</dd>
+      <dt>Escalate when</dt><dd>Always, where customer-visible events are affected</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n"><span class="ref">E-12</span>Forecast disruption: strike, closure, weather</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Which announced events are in scope, and the decision deadline the customer commits to.</dd>
+      <dt>Default where it is silent</dt><dd>Identify exposed shipments, cost the alternatives, send with a deadline. The customer decides to re-route or hold.</dd>
+      <dt>Escalate when</dt><dd>Always</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n"><span class="ref">E-13</span>Customer contacts the tower directly</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>The agreed channel, and whether a direct approach is logged or escalated.</dd>
+      <dt>Default where it is silent</dt><dd>Escalate the approach, re-route it to the agreed channel, then test whether the procedure needs updating.</dd>
+      <dt>Escalate when</dt><dd>On every direct approach, not only once bypassing becomes repeated</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n"><span class="ref">E-14</span>Exception resolved locally without reporting</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Who is obliged to report a local resolution, and to what deadline.</dd>
+      <dt>Default where it is silent</dt><dd>Close against the local record and log the reporting gap.</dd>
+      <dt>Escalate when</dt><dd>Recurring in the same market</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n"><span class="ref">E-15</span>Demurrage or detention clock started</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Who accepts a demurrage cost and at what point, and who carries it if nobody answers in time.</dd>
+      <dt>Default where it is silent</dt><dd>Identify the cause and act on the fastest route to release. Confirm before letting the clock run.</dd>
+      <dt>Escalate when</dt><dd>Free time close to expiry as the tariff or service contract defines it</dd>
+    </dl>
+  </div>
+  <div class="item">
+    <div class="n"><span class="ref">E-16</span>Premium freight or mode change requested</div>
+    <dl>
+      <dt>The agreement must specify</dt><dd>Whether a standing budget exists, the approval route, and the response time the customer commits to.</dd>
+      <dt>Default where it is silent</dt><dd>Cost the options against the committed date. No cost is incurred without approval.</dd>
+      <dt>Escalate when</dt><dd>Every request, unless the agreement sets a budget for one to sit under</dd>
+    </dl>
+  </div>
+</section>
+
+<div class="rule"></div>
+
+<section>
+  <h2>Sources</h2>
+  <p>The categories are not invented here. Each rests on published industry material, so the
+  structure can be checked rather than taken on trust.</p>
+  <div class="src">
+    <div class="k">Allocation of responsibility between a forwarder and its customer</div>
+    <div class="s">FIATA Model Rules for Freight Forwarding Services, 2019 edition</div>
+    <div class="q">A reference for associations and businesses drafting their own trading conditions, stating general principles on the rights, obligations and liabilities of forwarders and their customers.</div>
+  </div>
+  <div class="src">
+    <div class="k">Free time, demurrage and detention are contract terms, not fixed figures</div>
+    <div class="s">Published ocean carrier tariffs and forwarder guidance</div>
+    <div class="q">Demurrage is charged for containers held beyond the free time period defined by tariff or service contract. The amount varies by location, carrier and equipment type.</div>
+  </div>
+  <div class="src">
+    <div class="k">The exception categories used here</div>
+    <div class="s">Published supply chain exception-type lists</div>
+    <div class="q">Transit delays; port and terminal issues; customs and compliance holds; documentation errors; equipment problems; data exceptions.</div>
+  </div>
+  <div class="src">
+    <div class="k">The same categories, grouped more coarsely</div>
+    <div class="s">Published orchestration guidance</div>
+    <div class="q">Carrier and shipment delays; tracking failures; communication breakdowns; data and document errors.</div>
+  </div>
+  <div class="src">
+    <div class="k">Building an exception taxonomy with an ownership matrix</div>
+    <div class="s">Published control tower practitioner guidance</div>
+    <div class="q">Documenting the exception types a control tower will manage and assigning ownership is described as a standard pre-implementation step, with columns for exception type, data source, owner, response SLA and escalation.</div>
+  </div>
+  <div class="src">
+    <div class="k">Pairing decision rights with each alert type</div>
+    <div class="s">Published control tower governance framework</div>
+    <div class="q">A tiered exception taxonomy with a RACI map pinned to each alert type.</div>
+  </div>
+</section>
+
+<div class="rule"></div>
+
+<section>
+  <h2>Where it stands</h2>
+  <div class="status">
+    <div class="mark">Status · December 2026</div>
+    <p>Nothing on this page is for sale, and nothing on it is a service offer. Refusal three
+    stands: the method is not sold until it has been run.</p>
+    <p>This is published because a default set is more useful to an operator than a case study,
+    and because a template whose sources are listed can be argued with.</p>
+  </div>
+</section>
+
+<footer>
+  <div>&copy; 2026 fytur</div>
+  <div>Singapore</div>
+</footer>
+
+</div>
+</body>
+</html>
