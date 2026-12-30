@@ -577,6 +577,38 @@ function mbar(label,val,max,col){
   const w=max>0?Math.max(2,Math.round(val/max*100)):0;
   return '<div class="mrow"><div class="k">'+esc(label)+'</div><div class="t"><i style="width:'+w+'%;background:'+col+'"></i></div><div class="v">'+money(val)+'</div></div>';
 }
+function sniffDelim(line){
+  const c=(line.match(/,/g)||[]).length,t=(line.match(/\t/g)||[]).length,b=(line.match(/\|/g)||[]).length,sc=(line.match(/;/g)||[]).length;
+  const m=Math.max(c,t,b,sc);
+  return m===0?null:(t===m?'\t':b===m?'|':sc===m?';':',');
+}
+function parseCSV(text,limit){
+  const d=sniffDelim(String(text).split(/\r?\n/)[0]||'');
+  if(!d)return null;
+  const rows=[];let row=[],cell='',q=false,i=0;const T=String(text);
+  while(i<T.length){
+    const ch=T[i];
+    if(q){
+      if(ch==='"'){ if(T[i+1]==='"'){cell+='"';i+=2;continue;} q=false;i++;continue; }
+      cell+=ch;i++;continue;
+    }
+    if(ch==='"'){q=true;i++;continue;}
+    if(ch===d){row.push(cell);cell='';i++;continue;}
+    if(ch==='\n'||ch==='\r'){
+      if(ch==='\r'&&T[i+1]==='\n')i++;
+      row.push(cell);cell='';
+      if(row.some(x=>x.trim()!==''))rows.push(row);
+      row=[];i++;
+      if(limit&&rows.length>=limit)return {rows:rows,truncated:true};
+      continue;
+    }
+    cell+=ch;i++;
+  }
+  row.push(cell);
+  if(row.some(x=>x.trim()!==''))rows.push(row);
+  return {rows:rows,truncated:false};
+}
+function guessCol(head,res){for(const re of res){for(let i=0;i<head.length;i++){if(re.test(head[i]))return i;}}return -1;}
 function parseLines(txt){return txt.split(/\n+/).map(l=>l.trim()).filter(Boolean);}
 function splitCols(line){return line.split(/\t|\s*\|\s*|,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(c=>c.trim().replace(/^"|"$/g,''));}
 const VIEW={},WIRE={};
@@ -593,6 +625,7 @@ VIEW.queue=()=>{
   '<input type="file" id="qfile" accept=".csv,.tsv,.txt,text/csv,text/plain" style="display:none">'+
   '<button class="btn sec" id="qpick">Upload shipment data</button>'+
   '<span class="say">or drag a CSV, TSV or text file here. It is read in this browser and never uploaded.</span></div>'+
+'<div id="qmap"></div>'+
 '<div class="chips"><button class="chip" id="qsample">Run a sample day</button></div>'+
   '<div class="btnrow"><button class="btn" id="qrun">Triage</button><button class="btn sec" id="qclear">Clear queue</button><span class="say" id="qsay"></span></div></section>'+
   (S.sample?'<div class="note" style="margin-bottom:-4px">Showing a sample day. Clear the queue to work on your own events.</div>':'')+(open.length?'<section class="card"><div class="lab">Open</div><table><thead><tr><th>Ref</th><th>Event</th><th>Rule</th><th>Action</th><th>Decides</th><th></th></tr></thead><tbody>'+
@@ -617,11 +650,48 @@ WIRE.queue=()=>{
   const runSample=()=>{$('qin').value=SAMPLE;S.sample=true;triage(SAMPLE);};
   $('qsample').onclick=runSample;
   if($('qsample2'))$('qsample2').onclick=runSample;
+  const MAXROWS=3000;
+  const showMapper=(head,rows,truncated)=>{
+    const ri=guessCol(head,[/booking\s*no/i,/\bref(erence)?\b/i,/house\s*bill/i,/awb/i,/container/i,/shipment/i]);
+    const ei=guessCol(head,[/latest\s*event/i,/\bevent\b/i,/exception/i,/status/i,/remark/i,/description/i,/comment/i]);
+    const ci=guessCol(head,[/shipfrom[_ ]?country/i,/origin.*country/i,/\bcountry\b/i,/origin\s*port/i]);
+    const opt=(sel)=>head.map((h,i)=>'<option value="'+i+'"'+(i===sel?' selected':'')+'>'+esc(h||('Column '+(i+1)))+'</option>').join('');
+    $('qmap').innerHTML='<div class="card" style="margin-top:11px"><div class="lab">Map the columns</div>'+
+      '<p class="say" style="margin-top:8px">'+rows.length+' row'+(rows.length===1?'':'s')+' and '+head.length+' columns'+(truncated?', showing the first '+MAXROWS:'')+'. Tell the tower which column is which.</p>'+
+      '<div class="row3" style="margin-top:10px">'+
+      '<label class="say" style="flex:1;min-width:190px">Reference<select id="mref">'+opt(ri)+'</select></label>'+
+      '<label class="say" style="flex:1;min-width:190px">Event or status<select id="mevt">'+opt(ei)+'</select></label>'+
+      '<label class="say" style="flex:1;min-width:190px">Origin country, for the map<select id="mctry"><option value="-1">None</option>'+opt(ci)+'</select></label>'+
+      '</div><div class="btnrow"><button class="btn" id="mgo">Triage these rows</button>'+
+      '<button class="btn sec" id="mcancel">Cancel</button></div></div>';
+    $('mcancel').onclick=()=>{$('qmap').innerHTML='';};
+    $('mgo').onclick=()=>{
+      const a=Number($('mref').value),b=Number($('mevt').value),c=Number($('mctry').value);
+      const lines=rows.map(r=>{
+        let ref=String(r[a]||'').trim();
+        if(c>=0){const cc=String(r[c]||'').trim().slice(0,2).toUpperCase();if(/^[A-Z]{2}$/.test(cc)&&!/^[A-Z]{2}[-_]/.test(ref))ref=cc+'-XX-'+ref;}
+        return ref+' | '+String(r[b]||'').trim();
+      }).filter(l=>l.replace(/[|\s]/g,'').length);
+      if(!lines.length){$('qsay').textContent='Those columns came back empty. Pick different ones.';return;}
+      $('qmap').innerHTML='';S.sample=false;triage(lines.join('\n'));
+    };
+  };
   const readFile=f=>{
     if(!f)return;
-    if(f.size>4000000){$('qsay').textContent='That file is over 4 MB. Trim it to one day and try again.';return;}
+    if(f.size>25000000){$('qsay').textContent='That file is over 25 MB. Trim it and try again.';return;}
     const rd=new FileReader();
-    rd.onload=()=>{const t=String(rd.result||'');if(!t.trim()){$('qsay').textContent='That file is empty.';return;}$('qin').value=t;S.sample=false;triage(t);};
+    rd.onload=()=>{
+      const t=String(rd.result||'');
+      if(!t.trim()){$('qsay').textContent='That file is empty.';return;}
+      const p=parseCSV(t,MAXROWS+1);
+      if(p&&p.rows.length>1&&p.rows[0].length>3){
+        const head=p.rows[0],rows=p.rows.slice(1,MAXROWS+1);
+        $('qsay').textContent='';
+        showMapper(head,rows,p.truncated||p.rows.length>MAXROWS+1);
+        return;
+      }
+      $('qin').value=t;S.sample=false;triage(t);
+    };
     rd.onerror=()=>{$('qsay').textContent='Could not read that file.';};
     rd.readAsText(f);
   };
