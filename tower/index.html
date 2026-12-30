@@ -629,8 +629,8 @@ VIEW.queue=()=>{
 '<div class="chips"><button class="chip" id="qsample">Run a sample day</button></div>'+
   '<div class="btnrow"><button class="btn" id="qrun">Triage</button><button class="btn sec" id="qclear">Clear queue</button><span class="say" id="qsay"></span></div></section>'+
   (S.sample?'<div class="note" style="margin-bottom:-4px">Showing a sample day. Clear the queue to work on your own events.</div>':'')+(open.length?'<section class="card"><div class="lab">Open</div><table><thead><tr><th>Ref</th><th>Event</th><th>Rule</th><th>Action</th><th>Decides</th><th></th></tr></thead><tbody>'+
-   open.map(q=>'<tr><td>'+esc(q.id)+'</td><td style="max-width:300px">'+esc(q.t)+'</td><td>'+(q.ref?'<span class="badge b">'+esc(q.ref)+'</span>':'<span class="badge a">Gap</span>')+'</td>'+
-   '<td style="max-width:260px">'+esc(q.act)+'</td><td>'+esc(q.who)+'</td><td><button class="btn sec" data-done="'+esc(q.id)+'">Work</button></td></tr>').join('')+'</tbody></table></section>':
+   open.slice(0,100).map(q=>'<tr><td>'+esc(q.id)+'</td><td style="max-width:300px">'+esc(q.t)+'</td><td>'+(q.ref?'<span class="badge b">'+esc(q.ref)+'</span>':'<span class="badge a">Gap</span>')+'</td>'+
+   '<td style="max-width:260px">'+esc(q.act)+'</td><td>'+esc(q.who)+'</td><td><button class="btn sec" data-done="'+esc(q.id)+'">Work</button></td></tr>').join('')+'</tbody></table>'+(open.length>100?'<p class="note" style="padding:11px 18px 2px">Showing the first 100 of '+open.length+' open events. Every figure on this page and on Live counts all of them.</p>':'')+'</section>':
    '<div class="empty">Nothing in the queue yet. Paste a day\'s events above, or '+'<button class="btn" id="qsample2" style="margin-top:12px;display:block">Run a sample day</button>'+'<div class="note" style="margin-top:9px">The sample is eight invented events. Nothing on these screens is computed from anything but what you load here.</div></div>')+
   (done.length?'<section class="card"><div class="lab">Worked today</div><table><tbody>'+done.slice(0,15).map(q=>'<tr><td style="width:120px">'+esc(q.id)+'</td><td>'+esc(q.t)+'</td><td style="width:90px">'+(q.ref?esc(q.ref):'Gap')+'</td></tr>').join('')+'</tbody></table></section>':'')+
   '<pre class="out" id="qout" hidden></pre>'+
@@ -754,7 +754,9 @@ WIRE.queue=()=>{
       S.queue.unshift({id:id,t:t,ref:m?m.rule.ref:null,act:m?m.rule.d:holding('n','n'),who:m?(/customer/i.test(m.rule.d)?'Customer':'4PL'):'Raise as gap',done:false});
       added++;
     });
-    S.queue=S.queue.slice(0,120);save();render();
+    const kept=Math.min(S.queue.length,1000),dropped=Math.max(0,S.queue.length-1000);
+    S.queue=S.queue.slice(0,1000);save();render();
+    if($('qsay'))$('qsay').textContent='Triaged '+added+' row'+(added===1?'':'s')+'.'+(dropped?' The queue holds the most recent 1,000; '+dropped+' older rows were dropped and every figure on Live reflects the 1,000 kept.':'');
   }
   $('qrun').onclick=()=>{S.sample=false;triage($('qin').value);};
   document.querySelectorAll('[data-done]').forEach(b=>b.onclick=()=>{
