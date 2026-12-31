@@ -3696,7 +3696,7 @@ function inAnswer(q){
     return '<b class="k">'+acts.length+'</b> open, <b class="k">'+hi.length+'</b> of them today:'+
       '<ul style="margin:8px 0 0 18px;font-size:13px;line-height:1.65">'+hi.slice(0,8).map(a=>'<li>'+esc(a.src+' \u2014 '+a.what)+'</li>').join('')+'</ul>';
   }
-  if(has('cannot','could not','unread','unmapped','missing','problem','wrong')){
+  if(has('cannot','could not','could you not','not read','unread','unmapped','unplaced','skipped','missing','problem','wrong')){
     const L=[];
     (S.in.log||[]).forEach(e=>{(e.targets||[]).forEach(t=>{(t.missing||[]).forEach(m=>{if(L.indexOf(m)<0)L.push(m);});});});
     const un=o?o.unplaced:0;
