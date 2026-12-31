@@ -592,6 +592,7 @@ function histSeries(key){
 }
 const save=()=>{
   try{histTick();}catch(e){}
+  try{fileQueueWrite();}catch(e){}
   try{localStorage.setItem(LS,JSON.stringify(S));saveState='ok';return;}catch(e){}
   try{localStorage.setItem(LS,JSON.stringify(boundedState()));saveState='partial';return;}catch(e){}
   saveState='failed';
@@ -776,7 +777,7 @@ function saveBanner(){
 }
 function render(){applyTheme();nav();saveBanner();const f=VIEW[route()];$('main').innerHTML=f?f():'';if(WIRE[route()])WIRE[route()]();stamp();window.scrollTo({top:0,behavior:'instant'});}
 addEventListener('hashchange',render);
-addEventListener('DOMContentLoaded',()=>{const b=document.getElementById('themebtn');if(b)b.onclick=()=>{S.lite=!S.lite;save();applyTheme();b.textContent=S.lite?'Switch to the operations wall':'Switch to daylight';render();};});
+addEventListener('DOMContentLoaded',()=>{fileRestore().then(()=>{if(route()==='workspace')render();});const b=document.getElementById('themebtn');if(b)b.onclick=()=>{S.lite=!S.lite;save();applyTheme();b.textContent=S.lite?'Switch to the operations wall':'Switch to daylight';render();};});
 function head(eyebrow,title,lede,right){
   return '<div class="top"><div><div class="eyebrow">'+esc(eyebrow)+'</div><h1>'+esc(title)+'</h1>'+
     (lede?'<div class="lede">'+esc(lede)+'</div>':'')+'</div>'+(right||'')+'</div>';
@@ -1560,6 +1561,78 @@ function rsImportFrom(obj){
   rsLog('\u2014','Ruleset imported','', (obj.rules||[]).length+' rules read: '+over+' reworded, '+added+' added, '+retired+' retired');
   return {over:over,added:added,retired:retired,read:(obj.rules||[]).length};
 }
+/* ---- the tower kept in a file you choose ----
+   the browser store stays the working copy because it is synchronous and fast.
+   the file is written alongside it, so a cleared browser is survivable without
+   anyone remembering to export, and the authoritative copy sits on the user's
+   own disk or in whatever folder they already sync. nothing is transmitted. */
+let fileHandle=null,fileState='off',fileErr='',fileTimer=null,fileWrote=0;
+const fileAble=()=>typeof window!=='undefined'&&!!window.showSaveFilePicker;
+function idbOpen(){
+  return new Promise((res,rej)=>{
+    const r=indexedDB.open('fytur-ct',1);
+    r.onupgradeneeded=()=>{try{r.result.createObjectStore('handles');}catch(e){}};
+    r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);
+  });
+}
+function idbDo(mode,fn){
+  return idbOpen().then(db=>new Promise((res,rej)=>{
+    const t=db.transaction('handles',mode),s=t.objectStore('handles');
+    const out=fn(s);t.oncomplete=()=>res(out&&out.result!==undefined?out.result:undefined);
+    t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);
+  }));
+}
+const fileKey=()=>'handle:'+WS.active;
+function fileRemember(hdl){return idbDo('readwrite',s=>s.put(hdl,fileKey()));}
+function fileRecall(){return idbDo('readonly',s=>s.get(fileKey()));}
+function fileForget(){return idbDo('readwrite',s=>s.delete(fileKey()));}
+async function fileAttach(){
+  if(!fileAble())throw new Error('This browser cannot write to a file you choose. Chrome, Edge and Opera can. Safari and Firefox cannot, so use the export button instead.');
+  const hdl=await window.showSaveFilePicker({
+    suggestedName:'control-tower-'+slugify(wsName())+'.json',
+    types:[{description:'Control tower',accept:{'application/json':['.json']}}]});
+  fileHandle=hdl;fileState='connected';fileErr='';
+  await fileRemember(hdl);
+  await fileWriteNow();
+}
+async function fileRestore(){
+  if(!fileAble())return;
+  try{
+    const hdl=await fileRecall();
+    if(!hdl)return;
+    fileHandle=hdl;
+    const p=await hdl.queryPermission({mode:'readwrite'});
+    fileState=p==='granted'?'connected':'locked';
+  }catch(e){fileState='off';fileErr=e.message||'';}
+}
+async function fileGrant(){
+  if(!fileHandle)return;
+  const p=await fileHandle.requestPermission({mode:'readwrite'});
+  fileState=p==='granted'?'connected':'locked';
+  if(fileState==='connected')await fileWriteNow();
+}
+async function fileDetach(){
+  fileHandle=null;fileState='off';fileErr='';
+  try{await fileForget();}catch(e){}
+}
+async function fileWriteNow(){
+  if(!fileHandle||fileState!=='connected')return;
+  try{
+    const w=await fileHandle.createWritable();
+    await w.write(towerExport());await w.close();
+    fileWrote=Date.now();fileErr='';
+  }catch(e){fileState='locked';fileErr=e.message||'The file could not be written.';}
+}
+/* save() fires on every change, so writes are coalesced rather than queued */
+function fileQueueWrite(){
+  if(fileState!=='connected'||fileTimer)return;
+  fileTimer=setTimeout(()=>{fileTimer=null;fileWriteNow();},2500);
+}
+function fileSince(){
+  if(!fileWrote)return 'not written yet in this session';
+  const s=Math.round((Date.now()-fileWrote)/1000);
+  return s<60?'written '+s+' seconds ago':'written '+Math.round(s/60)+' minutes ago';
+}
 VIEW.workspace=()=>{
   const bytes=towerBytes(),pct=Math.min(100,Math.round(bytes/5242880*100));
   return head('Where this tower lives','Workspace',
@@ -1580,6 +1653,22 @@ VIEW.workspace=()=>{
      '</td></tr>').join('')+'</tbody></table>'+
    '<div class="btnrow"><button class="btn" id="wsnew">Add an account</button></div>'+
    '<p class="note" style="margin-top:10px">Each account is a separate tower with its own events, rules, rates and history. They never mix. Switching reloads the page, because every screen reads from whichever one is open.</p></section>'+
+  '<section class="card"><div class="lab">Keep this tower in a file, continuously</div>'+
+   (fileAble()
+     ? '<p class="say" style="margin-top:9px;line-height:1.7;max-width:52em">Point this at a file once and the tower writes to it as you work. Put that file in whatever folder you already sync and the account follows you between machines, survives a cleared browser, and stops being limited to the few megabytes a browser allows. The file never leaves your disk \u2014 the tower writes it directly and nothing is transmitted.</p>'+
+       '<div class="box" style="margin-top:12px"><div class="lab">'+
+        (fileState==='connected'?'Connected':fileState==='locked'?'Needs permission again':'Not set up')+'</div>'+
+        '<p class="say" style="margin-top:6px">'+
+        (fileState==='connected'?esc(fileSince())+'. Changes are written a couple of seconds after you make them.'
+         :fileState==='locked'?esc(fileErr||'A browser forgets permission to write to a file when the tab is closed. One click restores it.')
+         :'Nothing is being written to a file. The browser store is the only copy of this account.')+'</p>'+
+        '<div class="btnrow">'+
+        (fileState==='connected'?'<button class="btn sec" id="fwrite">Write it now</button><button class="btn sec" id="fdetach">Stop writing to the file</button>'
+         :fileState==='locked'?'<button class="btn" id="fgrant">Give permission again</button><button class="btn sec" id="fdetach">Forget that file</button>'
+         :'<button class="btn" id="fattach">Choose the file</button>')+
+        '<span class="err" id="fsay"></span></div></div>'
+     : '<p class="say" style="margin-top:9px;line-height:1.7;max-width:52em">This browser cannot write to a file you choose, so the tower cannot keep one up to date here. Chrome, Edge and Opera can. In Safari or Firefox, use the export button above and keep the file yourself.</p>')+
+   '</section>'+
   '<section class="card"><div class="lab">Carry it somewhere else</div>'+
    '<p class="say" style="margin-top:9px;line-height:1.7;max-width:52em">There is no server, so nothing is backed up anywhere. Clearing this browser\u2019s site data deletes the account in front of you. An exported file is the only copy that survives that, and it is also how you move a tower to another machine or give it to somebody.</p>'+
    '<label style="margin-top:12px;display:block">Load a tower file</label>'+
@@ -1597,6 +1686,14 @@ VIEW.workspace=()=>{
    '<p class="note" style="margin-top:10px">This is attribution, not security. Anyone who opens this browser can type any name and change any rule. Without an account system behind it there is nothing here that can stop them, and saying otherwise would be worse than the gap.</p></section>';
 };
 WIRE.workspace=()=>{
+  const fa=$('fattach');
+  if(fa)fa.onclick=()=>{fileAttach().then(render).catch(e=>sayTo('fsay',e.message||'That file could not be used.'));};
+  const fg=$('fgrant');
+  if(fg)fg.onclick=()=>{fileGrant().then(render).catch(e=>sayTo('fsay',e.message||'Permission was not given.'));};
+  const fw=$('fwrite');
+  if(fw)fw.onclick=()=>{fileWriteNow().then(render).catch(e=>sayTo('fsay',e.message||'The file could not be written.'));};
+  const fd=$('fdetach');
+  if(fd)fd.onclick=()=>{fileDetach().then(render);};
   const dl=$('wsdl');
   if(dl)dl.onclick=()=>{
     const blob=new Blob([towerExport()],{type:'application/json'});
