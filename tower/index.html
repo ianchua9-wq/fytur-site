@@ -693,6 +693,25 @@ function parseCSV(text,limit){
   return {rows:rows,truncated:false};
 }
 function guessCol(head,res){for(const re of res){for(let i=0;i<head.length;i++){if(re.test(head[i]))return i;}}return -1;}
+/* A wide export carries many columns whose heading matches loosely and whose
+   cells are empty. Rank the candidates by how well the heading matches and by
+   how much of the column is actually filled, and take the best of them. */
+function pickCol(head,rows,res){
+  const body=(rows||[]).slice(1,201);
+  if(!body.length)return guessCol(head,res);
+  const cand=[];
+  res.forEach((re,rank)=>{
+    for(let i=0;i<head.length;i++){
+      if(!re.test(head[i])||cand.some(c=>c.i===i))continue;
+      let filled=0;
+      for(const r of body){const v=r[i];if(v!=null&&String(v).trim()!=='')filled++;}
+      cand.push({i:i,rank:rank,fill:filled/body.length});
+    }
+  });
+  if(!cand.length)return -1;
+  cand.sort((a,b)=>(b.fill>=0.5?1:0)-(a.fill>=0.5?1:0)||a.rank-b.rank||b.fill-a.fill);
+  return cand[0].i;
+}
 function parseLines(txt){return txt.split(/\n+/).map(l=>l.trim()).filter(Boolean);}
 function splitCols(line){return line.split(/\t|\s*\|\s*|,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(c=>c.trim().replace(/^"|"$/g,''));}
 /* ---------- XLSX READING, IN THE BROWSER ---------- */
@@ -1460,7 +1479,7 @@ function invRun(src){
   const p=parseCSV(txt,MAXROWS);
   if(!p||p.rows.length<2){sayTo('invsay','That does not read as a table. A header row and at least one line are needed.');return;}
   const head=p.rows[0].map(x=>String(x||'').trim()),map={};
-  INF.forEach(d=>{map[d[0]]=guessCol(head,d[2]);});
+  INF.forEach(d=>{map[d[0]]=pickCol(head,p.rows,d[2]);});
   const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
   const lines=p.rows.slice(1).map(r=>({inv:g(r,'inv'),ref:g(r,'ref'),lane:g(r,'lane'),code:g(r,'code'),
     desc:g(r,'desc'),qty:num(g(r,'qty')),amt:num(g(r,'amt')),ccy:g(r,'ccy')})).filter(r=>r.code||r.amt!=null);
@@ -1567,7 +1586,7 @@ function clRun(src){
   const p=parseCSV(txt,MAXROWS);
   if(!p||p.rows.length<2){sayTo('clsay','That does not read as a table. A header row and at least one shipment are needed.');return;}
   const head=p.rows[0].map(x=>String(x||'').trim()),map={};
-  CLF.forEach(d=>{map[d[0]]=guessCol(head,d[2]);});
+  CLF.forEach(d=>{map[d[0]]=pickCol(head,p.rows,d[2]);});
   if(map.ref<0){sayTo('clsay','A reference column is needed.');return;}
   const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
   const rows=p.rows.slice(1).map(r=>({ref:g(r,'ref'),mode:g(r,'mode'),disch:g(r,'disch'),cleared:g(r,'cleared'),
@@ -1708,7 +1727,7 @@ function trRun(src){
   const p=parseCSV(txt,MAXROWS);
   if(!p||p.rows.length<2){sayTo('trsay','That does not read as a table. A header row and at least one shipment are needed.');return;}
   const head=p.rows[0].map(x=>String(x||'').trim()),map={};
-  TRF.forEach(d=>{map[d[0]]=guessCol(head,d[2]);});
+  TRF.forEach(d=>{map[d[0]]=pickCol(head,p.rows,d[2]);});
   if(map.ref<0){sayTo('trsay','A reference column is needed.');return;}
   const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
   const rows=p.rows.slice(1).map(r=>({ref:g(r,'ref'),mode:g(r,'mode'),origin:g(r,'origin'),dest:g(r,'dest'),
@@ -1970,7 +1989,7 @@ function alRun(src){
   const p=parseCSV(txt,MAXROWS);
   if(!p||p.rows.length<2){sayTo('alsay','That does not read as a table. A header row and at least one lane are needed.');return;}
   const head=p.rows[0].map(x=>String(x||'').trim()),map={};
-  ALF.forEach(d=>{map[d[0]]=guessCol(head,d[2]);});
+  ALF.forEach(d=>{map[d[0]]=pickCol(head,p.rows,d[2]);});
   if(map.lane<0||map.booked<0){sayTo('alsay','A lane column and a booked column are needed at the least.');return;}
   const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
   const rows=p.rows.slice(1).map(r=>({lane:g(r,'lane'),carrier:g(r,'carrier')||'\u2014',party:g(r,'party'),
@@ -2413,7 +2432,7 @@ const SCHEMAS=[
   run:t=>{
     const p=parseCSV(t,MAXROWS);if(!p||p.rows.length<2)return 0;
     const hd=p.rows[0].map(x=>String(x||'').trim());
-    const gi=res=>guessCol(hd,res);
+    const gi=res=>pickCol(hd,p.rows,res);
     const li=gi([/port/i,/location/i,/country/i,/terminal/i]),ei=gi([/equipment/i,/container\s*type/i,/\bsize\b/i]),
           fi=gi([/free\s*(days|time)/i,/\bfree\b/i]),ri=gi([/daily\s*rate|per\s*day|day\s*rate/i,/charge/i,/\brate\b/i]);
     if(fi<0&&ri<0)return 0;
