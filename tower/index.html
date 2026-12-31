@@ -406,7 +406,7 @@ const DECISIONS=[
  diff:"Judgement"}
 ];
 const LS='fytur-ct-v1';
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]}};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
 if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
@@ -414,6 +414,8 @@ if(!Array.isArray(S.bk.list))S.bk.list=[];
 if(!S.bk.tmpl||typeof S.bk.tmpl!=='object')S.bk.tmpl={};
 if(!S.al||typeof S.al!=='object')S.al={rows:[]};
 if(!Array.isArray(S.al.rows))S.al.rows=[];
+if(!S.sp||typeof S.sp!=='object')S.sp={reqs:[]};
+if(!Array.isArray(S.sp.reqs))S.sp.reqs=[];
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -459,6 +461,7 @@ const SCREENS=[
  {k:'booking',n:'Booking',pill:null},
  {k:'docs',n:'Documents',pill:null},
  {k:'alloc',n:'Allocation',pill:null},
+ {k:'spot',n:'Spot quote',pill:null},
  {k:'queue',n:'Events',pill:null},
  {k:'decisions',n:'Decisions',pill:null},
  {k:'gaps',n:'Gaps',pill:null},
@@ -470,7 +473,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:(S.queue.length?Math.max(0,DECISIONS.length-S.dec.i):0), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:(S.queue.length?Math.max(0,DECISIONS.length-S.dec.i):0), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -1109,6 +1112,78 @@ VIEW.command=()=>{
 };
 
 /* ---------- THE CASE ---------- */
+
+/* ---------- SPOT QUOTES ---------- */
+function spLaneHasContract(lane){
+  const n=norm(lane).trim();
+  if(!n)return null;
+  return (S.al.rows||[]).find(r=>norm(r.lane).trim()===n&&r.alloc>0)||null;
+}
+function spBest(q){
+  if(!q.length)return {cheap:null,fast:null};
+  const priced=q.filter(x=>x.rate!=null);
+  const timed=q.filter(x=>x.days!=null);
+  return {cheap:priced.length?priced.reduce((a,b)=>b.rate<a.rate?b:a,priced[0]):null,
+          fast:timed.length?timed.reduce((a,b)=>b.days<a.days?b:a,timed[0]):null};
+}
+VIEW.spot=()=>{
+  const reqs=S.sp.reqs||[];
+  const open=reqs.filter(r=>!r.awarded).length;
+  const quotes=reqs.reduce((a,r)=>a+r.q.length,0);
+  const awaiting=reqs.filter(r=>!r.awarded&&!r.q.length).length;
+  return head('No contract, no rate','Spot quote',
+    'A lane with no contracted rate needs a quote before anything moves. The tower collects them, costs them side by side, and puts the award in front of whoever pays.')+
+  tiles([['Open requests',open],['Quotes in',quotes],['Still waiting on a first quote',awaiting]])+
+  '<section class="card"><div class="lab">Raise a request</div>'+
+  '<div class="row3" style="margin-top:9px"><input id="splane" placeholder="Lane, e.g. SIN-RTM"><input id="spequip" placeholder="Equipment, e.g. 1 x 40HC"><input id="spready" type="date" aria-label="Cargo ready"><input id="spneed" type="date" aria-label="Needed by"></div>'+
+  '<div class="btnrow"><button class="btn" id="spadd">Raise it</button><span class="err" id="spsay"></span></div>'+
+  '<p class="note" style="margin-top:12px">If the lane already carries an allocation on the Allocation screen, the tower says so rather than letting a contracted lane quietly go to spot. That leak is usually invisible until the quarterly review.</p></section>'+
+  (!reqs.length?'<div class="empty">No spot requests yet. Raise one above.</div>'
+   :reqs.map((r,i)=>{
+     const b=spBest(r.q),con=spLaneHasContract(r.lane);
+     return '<section class="card"><div class="lab">'+esc(r.lane)+' \u00b7 '+esc(r.equip||'equipment not stated')+'</div>'+
+     '<p class="say" style="margin-top:6px">Cargo ready '+esc(r.ready||'\u2014')+', needed by '+esc(r.need||'\u2014')+'. Raised '+esc(r.at)+'.'+
+     (con?' <b style="color:var(--amber)">This lane has a contracted allocation with '+esc(con.carrier)+'.</b>':'')+'</p>'+
+     (r.q.length?'<table style="margin-top:10px"><thead><tr><th>Provider</th><th class="num">Rate</th><th class="num">Transit</th><th>Valid to</th><th>Space</th><th></th></tr></thead><tbody>'+
+       r.q.map((x,j)=>'<tr><td><b>'+esc(x.who)+'</b></td><td class="num">'+(x.rate==null?'\u2014':money(x.rate))+(b.cheap&&b.cheap===x?' <span class="badge g">lowest</span>':'')+'</td>'+
+         '<td class="num">'+(x.days==null?'\u2014':x.days+'d')+(b.fast&&b.fast===x?' <span class="badge b">fastest</span>':'')+'</td>'+
+         '<td>'+esc(x.valid||'\u2014')+'</td><td>'+(x.space?'<span class="badge g">confirmed</span>':'<span class="badge n">not confirmed</span>')+'</td>'+
+         '<td>'+(r.awarded?(r.awarded===j?'<span class="badge g">Awarded</span>':''):'<button class="btn sec" data-aw="'+i+'_'+j+'">Award</button>')+'</td></tr>').join('')+
+       '</tbody></table>':'<p class="say" style="margin-top:10px">No quotes in yet.</p>')+
+     (r.awarded!=null?'<p class="note" style="margin-top:12px">Awarded to '+esc(r.q[r.awarded].who)+' by '+esc(r.by||'the customer')+'. The cost is booked on the Cost screen against this lane.</p>'
+      :'<div class="row3" style="margin-top:11px"><input id="spq_who_'+i+'" placeholder="Provider"><input id="spq_rate_'+i+'" placeholder="Rate USD" inputmode="decimal"><input id="spq_days_'+i+'" placeholder="Transit days" inputmode="numeric"><input id="spq_valid_'+i+'" type="date" aria-label="Valid to"></div>'+
+      '<div class="btnrow"><label class="say"><input type="checkbox" id="spq_space_'+i+'" style="width:auto;margin-right:6px">Space confirmed</label>'+
+      '<button class="btn sec" data-q="'+i+'">Add this quote</button>'+
+      '<button class="btn sec" data-rdel2="'+i+'">Close the request</button></div>'+
+      (r.q.length>1?'<p class="note" style="margin-top:12px">The tower does not pick. Awarding spends the customer\u2019s money, so under rule 1 it goes to them costed, with a deadline, and the award is recorded against whoever made it.</p>':''))+
+     '</section>';}).join(''))+
+  '<section class="card"><div class="lab">Why this sits beside allocation, not inside it</div>'+
+  '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">A spot rate is a decision, not a record. It has a validity date, it expires, and it is awarded by a person who can be named. Keeping it on its own screen means the award carries an owner and a timestamp, which is what makes the next negotiation possible. Folded into the allocation table it becomes another number nobody signed.</p></section>';
+};
+WIRE.spot=()=>{
+  $('spadd').onclick=()=>{
+    const l=$('splane').value.trim();
+    if(!l){$('spsay').textContent='A lane is needed.';return;}
+    S.sp.reqs.unshift({lane:l,equip:$('spequip').value.trim(),ready:$('spready').value,need:$('spneed').value,
+      at:today(),q:[],awarded:null,by:''});
+    save();render();
+  };
+  document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.q,r=S.sp.reqs[i];if(!r)return;
+    const who=$('spq_who_'+i).value.trim();
+    if(!who){$('spsay').textContent='A provider name is needed on the quote.';return;}
+    r.q.push({who:who,rate:num($('spq_rate_'+i).value),days:num($('spq_days_'+i).value),
+      valid:$('spq_valid_'+i).value,space:$('spq_space_'+i).checked});
+    save();render();
+  });
+  document.querySelectorAll('[data-aw]').forEach(b=>b.onclick=()=>{
+    const p=b.dataset.aw.split('_'),i=+p[0],j=+p[1],r=S.sp.reqs[i];if(!r||!r.q[j])return;
+    r.awarded=j;r.by='the customer';
+    if(r.q[j].rate!=null)bookCost(r.lane,'Spot award \u2014 no contracted rate on this lane',r.q[j].who,r.q[j].rate,false);
+    save();render();
+  });
+  document.querySelectorAll('[data-rdel2]').forEach(b=>b.onclick=()=>{S.sp.reqs.splice(+b.dataset.rdel2,1);save();render();});
+};
 
 /* ---------- ALLOCATION ---------- */
 const ALF=[
