@@ -7,8 +7,8 @@ const FEED = {
   asOf: "2026-12-31T09:00:00Z",
   headline: "1,002 events no written rule covers",
   tiles: [
-    { k: "Need a decision", v: "18",     tone: "warn" },
-    { k: "No rule covers",  v: "1002",   tone: "bad"  },
+    { k: "Decisions", v: "18",     tone: "warn" },
+    { k: "No rule",   v: "1002",   tone: "bad"  },
     { k: "Coverage",        v: "1%",     tone: "bad"  },
     { k: "At risk",         v: "$3,000", tone: "warn" }
   ],

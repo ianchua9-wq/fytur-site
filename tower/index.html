@@ -1764,14 +1764,14 @@ function widgetFeed(){
       : (f.high.length? f.high.length+' need a decision' : 'Nothing waiting'),
     service: SVC.map(s=>{const v=kpiNum()[s[0]];return {k:s[1],v:(v==null?null:(s[3]==='%'?v+'%':v+(s[3]==='d'?'d':''))),band:svcBand(s[0],v)};}).filter(x=>x.v!=null),
     tiles:[
-      {k:'Need a decision', v:String(f.high.length), tone:f.high.length?'warn':'good'},
-      {k:'No rule covers',  v:String(f.nocover),     tone:f.nocover?'bad':'good'},
+      {k:'Decisions', v:String(f.high.length), tone:f.high.length?'warn':'good'},
+      {k:'No rule',      v:String(f.nocover),     tone:f.nocover?'bad':'good'},
       {k:'Coverage',        v:(cov.pct==null?'–':cov.pct+'%'), tone:'flat'},
       {k:'At risk',         v:money(f.atRisk).replace('USD ','$'), tone:f.atRisk?'warn':'good'},
-      {k:'Miss the date',   v:String(f.trMiss),      tone:f.trMiss?'bad':'good'},
-      {k:'Not closed',      v:String(f.notClosed),   tone:f.notClosed?'warn':'good'},
+      {k:'Late',         v:String(f.trMiss),      tone:f.trMiss?'bad':'good'},
+      {k:'Open',         v:String(f.notClosed),   tone:f.notClosed?'warn':'good'},
       {k:'Shipments',       v:String(o?o.tr:0),      tone:'flat'},
-      {k:'Rules in force',  v:String(allRules().length), tone:'flat'}
+      {k:'Rules',        v:String(allRules().length), tone:'flat'}
     ],
     needs: f.high.slice(0,4).map(a=>({src:a.src, what:String(a.what).slice(0,70)}))
   };
