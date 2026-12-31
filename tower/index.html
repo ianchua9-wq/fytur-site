@@ -697,7 +697,10 @@ function guessCol(head,res){for(const re of res){for(let i=0;i<head.length;i++){
    cells are empty. Rank the candidates by how well the heading matches and by
    how much of the column is actually filled, and take the best of them. */
 function pickCol(head,rows,res){
-  const body=(rows||[]).slice(1,201);
+  const all=rows||[];
+  const hasHead=all.length&&Array.isArray(all[0])&&
+    all[0].every((c,i)=>String(c==null?'':c).trim()===String(head[i]==null?'':head[i]).trim());
+  const body=all.slice(hasHead?1:0,(hasHead?1:0)+200);
   if(!body.length)return guessCol(head,res);
   const cand=[];
   res.forEach((re,rank)=>{
@@ -896,9 +899,9 @@ WIRE.queue=()=>{
   if($('qsample2'))$('qsample2').onclick=runSample;
   const MAXROWS=3000;
   const showMapper=(head,rows,truncated)=>{
-    const ri=guessCol(head,[/booking\s*no/i,/\bref(erence)?\b/i,/house\s*bill/i,/awb/i,/container/i,/shipment/i]);
-    const ei=guessCol(head,[/latest\s*event/i,/\bevent\b/i,/exception/i,/status/i,/remark/i,/description/i,/comment/i]);
-    const ci=guessCol(head,[/shipfrom[_ ]?country/i,/origin.*country/i,/\bcountry\b/i,/origin\s*port/i]);
+    const ri=pickCol(head,p.rows,[/booking\s*no/i,/\bref(erence)?\b/i,/house\s*bill/i,/awb/i,/container/i,/shipment/i]);
+    const ei=pickCol(head,p.rows,[/latest\s*event/i,/\bevent\b/i,/exception/i,/status/i,/remark/i,/description/i,/comment/i]);
+    const ci=pickCol(head,p.rows,[/shipfrom[_ ]?country/i,/origin.*country/i,/\bcountry\b/i,/origin\s*port/i]);
     const opt=(sel)=>head.map((h,i)=>'<option value="'+i+'"'+(i===sel?' selected':'')+'>'+esc(h||('Column '+(i+1)))+'</option>').join('');
     $('qmap').innerHTML='<div class="card" style="margin-top:11px"><div class="lab">Map the columns</div>'+
       '<p class="say" style="margin-top:8px">'+rows.length+' row'+(rows.length===1?'':'s')+' and '+head.length+' columns'+(truncated?', showing the first '+MAXROWS:'')+'. Tell the tower which column is which.</p>'+
@@ -2162,7 +2165,7 @@ function dcRun(src){
   const p=parseCSV(txt,MAXROWS);
   if(!p||p.rows.length<2){sayTo('dcsay','That does not read as a table. A header row and at least one line are needed.');return;}
   dcHead=p.rows[0].map(h=>String(h||'').trim());dcRows=p.rows.slice(1);
-  const map={};DOCF.forEach(d=>{map[d[0]]=guessCol(dcHead,d[2]);});
+  const map={};DOCF.forEach(d=>{map[d[0]]=pickCol(dcHead,dcRows,d[2]);});
   const res=dcVerify(map);
   if(!res){sayTo('dcsay','Those columns came back empty.');return;}
   dcResult=res;render();
@@ -2294,7 +2297,7 @@ function bkShowMap(){
     '<p class="say" style="margin-top:8px">'+bkRows.length+' booking'+(bkRows.length===1?'':'s')+' and '+bkHead.length+' columns'+(bkTrunc?', showing the first 400':'')+'. This header row has not been seen before, so it reads at tier three until you save it as a template.</p>'+
     '<div class="row3" style="margin-top:10px">'+
     BKF.map(d=>'<label class="say" style="flex:1;min-width:200px">'+esc(d[1])+(d[2]?' <b style="color:var(--amber)">\u00b7 required</b>':'')+
-      '<select id="bkm_'+d[0]+'">'+opt(guessCol(bkHead,d[3]))+'</select></label>').join('')+
+      '<select id="bkm_'+d[0]+'">'+opt(pickCol(bkHead,bkRows,d[3]))+'</select></label>').join('')+
     '</div>'+
     '<div class="row3" style="margin-top:10px"><input id="bktname" placeholder="Name this template, e.g. Northfield weekly booking sheet"></div>'+
     '<div class="btnrow"><button class="btn" id="bkgo">Create the records</button>'+
@@ -2319,12 +2322,12 @@ function csRun(src){
   const rows=[];
   if(p&&p.rows.length>1){
     const head=p.rows[0].map(x=>String(x||'').trim());
-    const oi=guessCol(head,[/port\s*of\s*loading/i,/\bpol\b/i,/\borigin\b/i,/\bfrom\b/i,/load\s*port/i]);
-    const di=guessCol(head,[/port\s*of\s*discharge/i,/\bpod\b/i,/destination/i,/\bto\b/i,/disch/i,/delivery\s*place/i]);
-    const li=guessCol(head,[/\blane\b/i,/\btrade\b/i,/route/i,/corridor/i]);
-    const ci=guessCol(head,[/carrier/i,/forwarder/i,/\bscac\b/i,/shipping\s*line/i,/supplier/i,/vendor/i,/\blsp\b/i]);
-    const vi=guessCol(head,[/volume/i,/monthly\s*(teu|feu|qty|shipments)/i,/\bteu\b/i,/\bfeu\b/i]);
-    const ii=guessCol(head,[/incumbent/i,/current/i,/awarded/i,/nominated/i]);
+    const oi=pickCol(head,p.rows,[/port\s*of\s*loading/i,/\bpol\b/i,/\borigin\b/i,/\bfrom\b/i,/load\s*port/i]);
+    const di=pickCol(head,p.rows,[/port\s*of\s*discharge/i,/\bpod\b/i,/destination/i,/\bto\b/i,/disch/i,/delivery\s*place/i]);
+    const li=pickCol(head,p.rows,[/\blane\b/i,/\btrade\b/i,/route/i,/corridor/i]);
+    const ci=pickCol(head,p.rows,[/carrier/i,/forwarder/i,/\bscac\b/i,/shipping\s*line/i,/supplier/i,/vendor/i,/\blsp\b/i]);
+    const vi=pickCol(head,p.rows,[/volume/i,/monthly\s*(teu|feu|qty|shipments)/i,/\bteu\b/i,/\bfeu\b/i]);
+    const ii=pickCol(head,p.rows,[/incumbent/i,/current/i,/awarded/i,/nominated/i]);
     const skip=new Set([oi,di,li,ci,vi,ii].filter(x=>x>=0));
     const body=p.rows.slice(1);
     // a rate column is one whose values are mostly numbers, or whose heading names equipment
@@ -2374,8 +2377,8 @@ function evRun(src){
   let lines=[];
   if(p&&p.rows.length>1){
     const head=p.rows[0].map(x=>String(x||'').trim());
-    const ri=guessCol(head,[/\bref(erence)?\b/i,/shipment/i,/container/i,/\bawb\b/i]);
-    const ei=guessCol(head,[/latest\s*event/i,/\bevent\b/i,/exception/i,/status/i,/remark/i,/description/i,/comment/i]);
+    const ri=pickCol(head,p.rows,[/\bref(erence)?\b/i,/shipment/i,/container/i,/\bawb\b/i]);
+    const ei=pickCol(head,p.rows,[/latest\s*event/i,/\bevent\b/i,/exception/i,/status/i,/remark/i,/description/i,/comment/i]);
     if(ei>=0)lines=p.rows.slice(1).map(r=>String(ri>=0?r[ri]||'':'')+' | '+String(r[ei]||'')).filter(l=>l.replace(/[|\s]/g,'').length);
   }
   if(!lines.length)lines=parseLines(txt);
@@ -2404,7 +2407,7 @@ const SCHEMAS=[
     bkHead=p.rows[0].map(x=>String(x||'').trim());bkRows=p.rows.slice(1);bkTrunc=p.truncated;
     bkFp=bkFingerprint(bkHead);
     const tmpl=S.bk.tmpl[bkFp];
-    const map={};BKF.forEach(d=>{map[d[0]]=tmpl?tmpl.map[d[0]]:guessCol(bkHead,d[3]);});
+    const map={};BKF.forEach(d=>{map[d[0]]=tmpl?tmpl.map[d[0]]:pickCol(bkHead,bkRows,d[3]);});
     const before=(S.bk.list||[]).length;
     bkBuild(map,tmpl?2:3);
     return Math.max(0,(S.bk.list||[]).length-before);}},
