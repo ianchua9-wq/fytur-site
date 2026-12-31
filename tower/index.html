@@ -631,6 +631,7 @@ function sniffDelim(line){
   const m=Math.max(c,t,b,sc);
   return m===0?null:(t===m?'\t':b===m?'|':sc===m?';':',');
 }
+const MAXROWS=50000;
 function parseCSV(text,limit){
   const d=sniffDelim(String(text).split(/\r?\n/)[0]||'');
   if(!d)return null;
@@ -1415,7 +1416,7 @@ WIRE.invoice=()=>{
 function invRun(src){
   const txt=valOf('invin',src);sayTo('invsay','');
   if(txt.length<12){sayTo('invsay','Paste an invoice first, or load the sample.');return;}
-  const p=parseCSV(txt,400);
+  const p=parseCSV(txt,MAXROWS);
   if(!p||p.rows.length<2){sayTo('invsay','That does not read as a table. A header row and at least one line are needed.');return;}
   const head=p.rows[0].map(x=>String(x||'').trim()),map={};
   INF.forEach(d=>{map[d[0]]=guessCol(head,d[2]);});
@@ -1429,7 +1430,7 @@ function invRun(src){
 /* ---------- CLOSE-OUT ---------- */
 const CLF=[
  ['ref','Reference',[/\bref(erence)?\b/i,/shipment/i,/container/i,/\bawb\b/i]],
- ['mode','Mode',[/\bmode\b/i,/transport/i]],
+ ['mode','Mode',[/\bmode\b/i,/mode\s*of\s*transport/i,/transport\s*(mode|type)/i,/\bmot\b/i,/shipment\s*mode/i,/service\s*(type|mode)/i]],
  ['disch','Discharged',[/discharg/i,/arrived/i,/\bata\b/i,/landed/i]],
  ['cleared','Cleared',[/cleared/i,/customs/i,/released/i]],
  ['gate','Gated out',[/gate\s*out/i,/gated/i,/picked\s*up/i,/collected/i]],
@@ -1520,7 +1521,7 @@ WIRE.close=()=>{
 function clRun(src){
   const txt=valOf('clin',src);sayTo('clsay','');
   if(txt.length<12){sayTo('clsay','Paste a close-out list first, or load the sample.');return;}
-  const p=parseCSV(txt,400);
+  const p=parseCSV(txt,MAXROWS);
   if(!p||p.rows.length<2){sayTo('clsay','That does not read as a table. A header row and at least one shipment are needed.');return;}
   const head=p.rows[0].map(x=>String(x||'').trim()),map={};
   CLF.forEach(d=>{map[d[0]]=guessCol(head,d[2]);});
@@ -1535,7 +1536,7 @@ function clRun(src){
 /* ---------- MAIN LEG ---------- */
 const TRF=[
  ['ref','Reference',[/\bref(erence)?\b/i,/shipment/i,/container/i,/\bawb\b/i,/\bbl\b/i]],
- ['mode','Mode',[/\bmode\b/i,/transport/i]],
+ ['mode','Mode',[/\bmode\b/i,/mode\s*of\s*transport/i,/transport\s*(mode|type)/i,/\bmot\b/i,/shipment\s*mode/i,/service\s*(type|mode)/i]],
  ['origin','Origin',[/origin/i,/\bpol\b/i,/from/i]],
  ['dest','Destination',[/destination/i,/\bpod\b/i,/\bto\b/i]],
  ['vessel','Vessel or flight',[/vessel/i,/flight/i,/voyage/i,/carrier/i]],
@@ -1659,7 +1660,7 @@ WIRE.transit=()=>{
 function trRun(src){
   const txt=valOf('trin',src);sayTo('trsay','');
   if(txt.length<12){sayTo('trsay','Paste a transit list first, or load the sample.');return;}
-  const p=parseCSV(txt,400);
+  const p=parseCSV(txt,MAXROWS);
   if(!p||p.rows.length<2){sayTo('trsay','That does not read as a table. A header row and at least one shipment are needed.');return;}
   const head=p.rows[0].map(x=>String(x||'').trim()),map={};
   TRF.forEach(d=>{map[d[0]]=guessCol(head,d[2]);});
@@ -1920,7 +1921,7 @@ WIRE.alloc=()=>{
 function alRun(src){
   const txt=valOf('alin',src);sayTo('alsay','');
   if(txt.length<12){sayTo('alsay','Paste an allocation table first, or load the sample.');return;}
-  const p=parseCSV(txt,400);
+  const p=parseCSV(txt,MAXROWS);
   if(!p||p.rows.length<2){sayTo('alsay','That does not read as a table. A header row and at least one lane are needed.');return;}
   const head=p.rows[0].map(x=>String(x||'').trim()),map={};
   ALF.forEach(d=>{map[d[0]]=guessCol(head,d[2]);});
@@ -2092,7 +2093,7 @@ function dcRun(src){
   const txt=valOf('dcin',src);
   sayTo('dcsay','');
   if(txt.length<12){sayTo('dcsay','Paste a document first, or load the sample.');return;}
-  const p=parseCSV(txt,400);
+  const p=parseCSV(txt,MAXROWS);
   if(!p||p.rows.length<2){sayTo('dcsay','That does not read as a table. A header row and at least one line are needed.');return;}
   dcHead=p.rows[0].map(h=>String(h||'').trim());dcRows=p.rows.slice(1);
   const map={};DOCF.forEach(d=>{map[d[0]]=guessCol(dcHead,d[2]);});
@@ -2108,8 +2109,8 @@ const BKF=[
  ['consignee','Consignee',1,[/consignee/i,/ship\s*to/i,/receiver/i]],
  ['origin','Origin',1,[/origin/i,/port\s*of\s*loading/i,/\bpol\b/i,/from\s*(port|location)/i]],
  ['destination','Destination',1,[/destination/i,/port\s*of\s*discharge/i,/\bpod\b/i,/to\s*(port|location)/i]],
- ['mode','Mode',1,[/\bmode\b/i,/transport\s*mode/i,/service\s*type/i]],
- ['cargoReady','Cargo ready date',1,[/cargo\s*ready/i,/\bcrd\b/i,/ready\s*date/i,/ex\s*works\s*date/i]],
+ ['mode','Mode',1,[/\bmode\b/i,/mode\s*of\s*transport/i,/transport\s*(mode|type)/i,/\bmot\b/i,/shipment\s*mode/i,/service\s*(type|mode)/i,/movement\s*type/i,/freight\s*mode/i,/\bsea\b.*\bair\b/i]],
+ ['cargoReady','Cargo ready date',1,[/cargo\s*ready/i,/\bcrd\b/i,/ready\s*date/i,/goods\s*ready/i,/ex[\s-]*works?\s*date/i,/available\s*date/i,/pick\s*up\s*ready/i,/collection\s*ready/i]],
  ['incoterm','Incoterm',0,[/incoterm/i,/delivery\s*terms?/i]],
  ['delivery','Requested delivery',0,[/requested\s*delivery/i,/delivery\s*date/i,/\brdd\b/i]],
  ['equipment','Equipment or packaging',0,[/equipment/i,/container\s*type/i,/packing/i,/package\s*type/i]],
@@ -2205,7 +2206,7 @@ function bkRead(src){
   const txt=valOf('bkin',src);
   sayTo('bksay','');
   if(txt.length<12){sayTo('bksay','Paste a booking file first, or load the sample.');return;}
-  const p=parseCSV(txt,400);
+  const p=parseCSV(txt,MAXROWS);
   if(!p||p.rows.length<2){sayTo('bksay','That does not read as a table. A header row and at least one booking are needed.');return;}
   bkHead=p.rows[0].map(h=>String(h||'').trim());bkRows=p.rows.slice(1);bkTrunc=p.truncated;
   bkFp=bkFingerprint(bkHead);
@@ -2255,7 +2256,7 @@ function csRun(src){
 }
 function evRun(src){
   const txt=valOf('qin',src);
-  const p=parseCSV(txt,400);
+  const p=parseCSV(txt,MAXROWS);
   let lines=[];
   if(p&&p.rows.length>1){
     const head=p.rows[0].map(x=>String(x||'').trim());
@@ -2282,7 +2283,7 @@ const SCHEMAS=[
  {k:'booking',n:'Booking file',screen:'booking',go:'#booking',
   sig:[/cargo\s*ready|\bcrd\b/i,/consignee/i,/shipper|consignor/i],
   fields:BKF.map(d=>[d[0],d[1],d[3]]),run:t=>{
-    const p=parseCSV(t,400);if(!p||p.rows.length<2)return 0;
+    const p=parseCSV(t,MAXROWS);if(!p||p.rows.length<2)return 0;
     bkHead=p.rows[0].map(x=>String(x||'').trim());bkRows=p.rows.slice(1);bkTrunc=p.truncated;
     bkFp=bkFingerprint(bkHead);
     const tmpl=S.bk.tmpl[bkFp];
@@ -2359,7 +2360,7 @@ WIRE.intake=()=>{
       if(i>=files.length){save();render();return;}
       const f=files[i];
       readAnyFile(f).then(text=>{
-        const p=parseCSV(text,600);
+        const p=parseCSV(text,MAXROWS);
         if(!p||p.rows.length<2){S.in.log.unshift({name:f.name,as:'Not a table',conf:'no header row found',rows:0,cols:0,matched:[],missing:[],head:[],screen:'nowhere',go:'#intake',loaded:0});return next(i+1);}
         const hd=p.rows[0].map(x=>String(x||'').trim());
         const r=classify(hd),best=r[0],second=r[1];
