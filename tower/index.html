@@ -310,6 +310,21 @@ body.wall .top,body.wall .stamp{display:none}
    inherits the browser default and fails contrast badly on a dark panel */
 .cbub a,.card p a,.say a,.note a,.mapnote a{color:var(--blue);text-decoration:underline;text-underline-offset:2px}
 .cbub a:hover,.card p a:hover{color:var(--ink)}
+
+/* ---- the loading controls are not the operation ----
+   a tower shows the state of the network. feeding it is a thing you do
+   occasionally, so it folds away to a single line until you want it. */
+.feed{position:relative}
+.feed.folded{padding:0;background:transparent;border-style:dashed}
+.feed.folded>*{display:none}
+.feed.folded>.feedbar{display:flex}
+.feedbar{display:none;align-items:center;gap:9px;width:100%;background:none;border:0;
+ padding:11px 14px;cursor:pointer;text-align:left;font:500 12px/1 Inter,sans-serif;color:var(--faint)}
+.feedbar:hover{color:var(--mute)}
+.feedbar .fx{font-size:14px;line-height:1}
+.feedclose{position:absolute;top:10px;right:12px;background:none;border:0;color:var(--faint);
+ cursor:pointer;font:500 11.5px/1 Inter,sans-serif;padding:5px 7px;border-radius:6px}
+.feedclose:hover{color:var(--ink);background:var(--soft)}
 </style>
 </head>
 <body>
@@ -800,12 +815,33 @@ function saveBanner(){
      ?'The browser store is full, so only the most recent '+KEEP.toLocaleString('en-US')+' records of each kind were kept. What is on screen is complete; what survives a refresh is not.'
      :'The browser store refused the write. Nothing on this page will survive a refresh. Export what you need before reloading.')+'</div></div>';
 }
-function render(){applyTheme();nav();saveBanner();const f=VIEW[route()];$('main').innerHTML=f?f():'';labelsAsHeadings();if(WIRE[route()])WIRE[route()]();stamp();window.scrollTo({top:0,behavior:'instant'});}
+function render(){applyTheme();nav();saveBanner();const f=VIEW[route()];$('main').innerHTML=f?f():'';labelsAsHeadings();foldFeeds();if(WIRE[route()])WIRE[route()]();stamp();window.scrollTo({top:0,behavior:'instant'});}
 addEventListener('hashchange',render);
 addEventListener('DOMContentLoaded',()=>{fileRestore().then(()=>{if(route()==='workspace')render();});dirRestore().then(()=>{if(route()==='intake'){render();if(dirState==='connected')dirScan().then(n=>{if(n)render();});}});const b=document.getElementById('themebtn');if(b)b.onclick=()=>{S.lite=!S.lite;save();applyTheme();b.textContent=S.lite?'Switch to the operations wall':'Switch to daylight';render();};});
 /* every card is titled by a styled div, which reads as nothing to a screen
    reader. the look is already right, so the semantics are added rather than
    the markup rewritten. */
+/* a screen with nothing on it still needs its loader open; one that is
+   already carrying data does not need to lead with a paste box. */
+function foldFeeds(){
+  const m=$('main');if(!m)return;
+  const empty=!!m.querySelector('.empty');
+  m.querySelectorAll('.feed').forEach(sec=>{
+    if(!sec.querySelector('.feedbar')){
+      const bar=document.createElement('button');
+      bar.className='feedbar';
+      bar.innerHTML='<span class="fx">+</span>Load or replace the data on this screen';
+      bar.onclick=()=>{sec.classList.remove('folded');};
+      sec.insertBefore(bar,sec.firstChild);
+      const x=document.createElement('button');
+      x.className='feedclose';x.textContent='Hide';
+      x.onclick=()=>{sec.classList.add('folded');};
+      sec.appendChild(x);
+    }
+    if(!empty)sec.classList.add('folded');
+    else sec.classList.remove('folded');
+  });
+}
 function labelsAsHeadings(){
   const m=$('main');if(!m)return;
   m.querySelectorAll('.lab,.chk').forEach(e=>{
@@ -1900,7 +1936,7 @@ VIEW.queue=()=>{
   const gaps=open.filter(q=>!q.ref).length;
   return head('Exception queue','Events','One line per event. The tower applies step 0 to each, sorts by what closes first, and marks anything no rule covers.','<div class="btnrow" style="margin:0"><button class="btn sec" id="qexport">Copy the log</button><button class="btn sec" id="qdl">Download the log</button></div>')+
   tiles([['In queue',open.length],['No rule covers',gaps],['Worked',done.length]])+
-  '<section class="card"><div class="lab">Paste the day\'s events</div>'+
+  '<section class="card feed"><div class="lab">Paste the day\'s events</div>'+
   '<textarea id="qin" placeholder="SG-OC-44990 | Container held at customs on an HS code discrepancy, free time expires in three days&#10;TH-AR-10233 | Temperature excursion logged on the reefer overnight&#10;MY-LM-88120 | Forty deliveries marked attempted-no-access in one postcode"></textarea>'+
   '<div class="drop" id="qdrop">'+
   '<input type="file" id="qfile" accept=".csv,.tsv,.txt,.xlsx" style="display:none">'+
@@ -2131,7 +2167,7 @@ VIEW.gaps=()=>{
   tiles([['Coverage',pct===null?'–':pct+'%',g.events?g.matched+' of '+g.events+' matched a rule':'no events yet'],
          ['Rules in force',g.adopted.length?(RULES.length+' → '+(RULES.length+g.adopted.length)):String(RULES.length),g.adopted.length?g.adopted.length+' adopted from a real event':RULES.length+' at start'],
          ['Open gaps',g.open,'raised and not yet closed']])+
-  '<section class="card"><div class="lab">Log an event</div>'+
+  '<section class="card feed"><div class="lab">Log an event</div>'+
   '<textarea id="gev" placeholder="What happened. One or two sentences, as an operator would write it." style="font-family:inherit;font-size:14px"></textarea>'+
   '<div class="chips">'+GEX.map((x,i)=>'<button class="chip" data-gx="'+i+'">'+esc(x.length>56?x.slice(0,53)+'…':x)+'</button>').join('')+'</div>'+
   '<div class="toggles"><div class="tg"><div class="q">Does acting commit the customer\'s money, or change a date they promised someone else?</div>'+
@@ -2249,7 +2285,7 @@ VIEW.cost=()=>{
   out.sort((a,b)=>b.save-a.save);
   return head('Where the rate card is not the price paid','Savings','Paste a rate table and the volume behind it. The arithmetic is trivial; doing it per lane, every month, is the part that does not happen.')+
   tiles([['Annualised saving',money(totSave*12)],['Monthly saving',money(totSave)],['Rate lines held',costRows.length.toLocaleString('en-US')+(costSeen>costRows.length?' of '+costSeen.toLocaleString('en-US'):'')]])+
-  '<section class="card"><div class="lab">Paste the rate table</div>'+
+  '<section class="card feed"><div class="lab">Paste the rate table</div>'+
   '<textarea id="cin" placeholder="lane | carrier | rate | monthly volume | * marks the incumbent&#10;SIN-RTM | Carrier A | 1850 | 40 | *&#10;SIN-RTM | Carrier B | 1620 | 40&#10;SIN-LAX | Carrier A | 2240 | 25 | *&#10;SIN-LAX | Carrier C | 2180 | 25"></textarea>'+
   fileZone('cs','the rate table')+'<div class="chips"><button class="chip" id="csample">Load a sample table</button></div>'+
   '<div class="btnrow"><button class="btn" id="crun">Compare</button><button class="btn sec" id="cclear">Clear</button><span class="err" id="csay"></span></div>'+
@@ -2580,7 +2616,7 @@ VIEW.invoice=()=>{
   '<label class="say" style="flex:1;min-width:150px">Admin fee %<input id="invf" value="'+cfg.fee+'" inputmode="decimal"></label>'+
   '<label class="say" style="flex:1;min-width:170px">Cost of capital %<input id="invk" value="'+cfg.coc+'" inputmode="decimal"></label></div>'+
   '<div class="btnrow"><button class="btn sec" id="invsave">Apply</button></div></section>'+
-  '<section class="card"><div class="lab">Paste or upload the invoice</div>'+
+  '<section class="card feed"><div class="lab">Paste or upload the invoice</div>'+
   '<textarea id="invin" placeholder="Invoice No,Shipment,Lane,Charge Code,Description,Qty,Amount,Currency"></textarea>'+
   fileZone('iv','the invoice')+'<div class="chips"><button class="chip" id="invsample">Load a sample invoice</button></div>'+
   '<div class="btnrow"><button class="btn" id="invrun">Audit it</button><button class="btn sec" id="invclear">Clear</button><span class="err" id="invsay"></span></div></section>'+
@@ -2703,7 +2739,7 @@ VIEW.close=()=>{
   '<label class="say" style="flex:1;min-width:160px">Detention daily rate<input id="cltr" value="'+cfg.detRate+'" inputmode="decimal"></label></div>'+
   '<div class="btnrow"><button class="btn sec" id="clcfg">Apply</button></div>'+
   '<p class="note" style="margin-top:10px">Demurrage runs while the box sits inside the terminal, from discharge to gate out. Detention runs while the box is outside it, from gate out to empty return. Two clocks, two triggers, two owners, and they are not the same charge however often an invoice calls them one.</p></section>'+
-  '<section class="card"><div class="lab">Paste or upload the close-out list</div>'+
+  '<section class="card feed"><div class="lab">Paste or upload the close-out list</div>'+
   '<textarea id="clin" placeholder="Ref,Mode,Discharged,Cleared,Gated Out,Final Leg,Delivered,POD,Empty Returned"></textarea>'+
   fileZone('cl','the close-out list')+'<div class="chips"><button class="chip" id="clsample">Load a sample</button></div>'+
   '<div class="btnrow"><button class="btn" id="clrun">Read it</button><button class="btn sec" id="clclear">Clear</button><span class="err" id="clsay"></span></div></section>'+
@@ -2807,7 +2843,7 @@ VIEW.transit=()=>{
   return head('Visible, and argued with','Main leg',
     'Promised arrival, current arrival, and the date the cargo is actually needed. Every adjustment carries its reason, so a date can be challenged instead of believed.')+
   tiles([['Missing the need date',miss],['Inside two days',tight],['Touched by a watchlist event',exposed]])+
-  '<section class="card"><div class="lab">Paste or upload what is in transit</div>'+
+  '<section class="card feed"><div class="lab">Paste or upload what is in transit</div>'+
   '<textarea id="trin" placeholder="Ref,Mode,Origin,Destination,Vessel,ETD,Promised ETA,Current ETA,Required On Site"></textarea>'+
   fileZone('tr','the transit list')+'<div class="chips"><button class="chip" id="trsample">Load a sample</button></div>'+
   '<div class="btnrow"><button class="btn" id="trrun">Read it</button><button class="btn sec" id="trclear">Clear</button><span class="err" id="trsay"></span></div></section>'+
@@ -3101,7 +3137,7 @@ VIEW.alloc=()=>{
   return head('Where the box actually goes','Allocation',
     'What the carrier promised, what the customer planned, and what was booked \u2014 against each other. Plus what the split between direct and forwarder is costing.')+
   tiles([['Against allocation',st?pc(st.adher):'\u2013'],['Booked direct',st?pc(st.share2):'\u2013'],['On the table',st?money(st.shift):'\u2013']])+
-  '<section class="card"><div class="lab">Paste or upload the allocation table</div>'+
+  '<section class="card feed"><div class="lab">Paste or upload the allocation table</div>'+
   '<textarea id="alin" placeholder="Lane,Carrier,Party,Allocation,Plan,Booked,Rate,Confirm Hours&#10;SIN-RTM,Carrier A,2PL,40,38,36,1850,18"></textarea>'+
   fileZone('al','the allocation table')+'<div class="chips"><button class="chip" id="alsample">Load a sample table</button></div>'+
   '<div class="btnrow"><button class="btn" id="alrun">Read it</button><button class="btn sec" id="alclear">Clear</button><span class="err" id="alsay"></span></div></section>'+
@@ -3271,7 +3307,7 @@ VIEW.docs=()=>{
   return head('Read by the agent, judged by the rules','Documents',
     'A commercial invoice and packing list, checked against itself and against the booking record. The arithmetic and the cross-references are deterministic, so every finding can be shown.')+
   tiles([['Checks run',r?r.checks.length:0],['Discrepancies',fails],['Could not be checked',skipped]])+
-  '<section class="card"><div class="lab">Paste or upload a commercial invoice and packing list</div>'+
+  '<section class="card feed"><div class="lab">Paste or upload a commercial invoice and packing list</div>'+
   '<textarea id="dcin" placeholder="Invoice No,Booking Ref,Shipper,Consignee,POL,POD,Incoterm,Currency,Line,Description,HS Code,Qty,Unit Price,Amount,Cartons,Net Weight,Gross Weight,Invoice Total"></textarea>'+
   '<p class="note" style="margin-top:9px">Column headings here follow the file a customer actually sends, so POL is the port of loading and POD is the port of discharge. On the Close-out screen the same three letters mean proof of delivery, which is why this tower writes that one out in full everywhere it appears.</p>'+
   '<div class="drop" id="dcdrop"><input type="file" id="dcfile" accept=".csv,.tsv,.txt,.xlsx" style="display:none">'+
@@ -3366,7 +3402,7 @@ VIEW.booking=()=>{
   return head('However it arrives','Booking',
     'One canonical booking record, whatever channel it came on. Structured feeds, a client template, or an attachment nobody has seen before \u2014 the rules only ever see the record.')+
   tiles([['Bookings',l.length],['Held as drafts',drafts],['Arrived unmapped',unmapped===null?'\u2013':unmapped+'%']])+
-  '<section class="card"><div class="lab">Paste or upload a booking file</div>'+
+  '<section class="card feed"><div class="lab">Paste or upload a booking file</div>'+
   '<textarea id="bkin" placeholder="Booking Ref,Shipper,Consignee,POL,POD,Mode,Cargo Ready Date,Incoterm&#10;SG-OC-44990,Acme Components,Northfield Assembly,Singapore,Rotterdam,Sea,2027-01-18,FCA"></textarea>'+
   '<p class="note" style="margin-top:9px">Column headings here follow the file a customer actually sends, so POL is the port of loading and POD is the port of discharge. On the Close-out screen the same three letters mean proof of delivery, which is why this tower writes that one out in full everywhere it appears.</p>'+
   '<div class="drop" id="bkdrop">'+
