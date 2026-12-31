@@ -1,1 +1,4 @@
-
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="fytur">
+  <rect width="64" height="64" rx="13" fill="#2F4F4A"/>
+  <path d="M22 17h22v7H29v8h13v7H29v16h-7V17z" fill="#FAF9F6"/>
+</svg>

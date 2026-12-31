@@ -8,8 +8,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
 <style>
-:root{--bg:#0B0C0E;--panel:#131517;--panel2:#191C1F;--soft:#1F2326;--ink:#ECEBE8;--mute:#9A9893;--faint:#6B6965;--line:#272B2F;--amber:#D98A2B;--amberbg:#2A1D0E;--amberln:#46331A;--blue:#7C9CB5;--bluebg:#16212A;--green:#6E9E78;--greenbg:#152016;--red:#C4615B;--glow:0 0 0 1px rgba(124,156,181,.16)}
-body.lite{--bg:#EFEEEA;--panel:#FFFFFF;--panel2:#FAF9F7;--soft:#EFEDE8;--ink:#15181B;--mute:#55595E;--faint:#8A8D91;--line:#DEDCD6;--amber:#9A5B12;--amberbg:#FBF1E2;--amberln:#E8D5B4;--blue:#355A77;--bluebg:#E8EFF4;--green:#2F6B3C;--greenbg:#E6F0E7;--red:#9B332D;--glow:0 0 0 1px rgba(53,90,119,.14)}
+:root{--bg:#0B0C0E;--panel:#131517;--panel2:#191C1F;--soft:#1F2326;--ink:#ECEBE8;--mute:#9A9893;--faint:#8B8985;--line:#272B2F;--amber:#D98A2B;--amberbg:#2A1D0E;--amberln:#46331A;--blue:#7C9CB5;--bluebg:#16212A;--green:#6E9E78;--greenbg:#152016;--red:#C4615B;--glow:0 0 0 1px rgba(124,156,181,.16)}
+body.lite{--bg:#EFEEEA;--panel:#FFFFFF;--panel2:#FAF9F7;--soft:#EFEDE8;--ink:#15181B;--mute:#55595E;--faint:#696C70;--line:#DEDCD6;--amber:#9A5B12;--amberbg:#FBF1E2;--amberln:#E8D5B4;--blue:#355A77;--bluebg:#E8EFF4;--green:#2F6B3C;--greenbg:#E6F0E7;--red:#9B332D;--glow:0 0 0 1px rgba(53,90,119,.14)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;font-size:14px}
 .app{display:flex;min-height:100vh}
@@ -796,9 +796,20 @@ function saveBanner(){
      ?'The browser store is full, so only the most recent '+KEEP.toLocaleString('en-US')+' records of each kind were kept. What is on screen is complete; what survives a refresh is not.'
      :'The browser store refused the write. Nothing on this page will survive a refresh. Export what you need before reloading.')+'</div></div>';
 }
-function render(){applyTheme();nav();saveBanner();const f=VIEW[route()];$('main').innerHTML=f?f():'';if(WIRE[route()])WIRE[route()]();stamp();window.scrollTo({top:0,behavior:'instant'});}
+function render(){applyTheme();nav();saveBanner();const f=VIEW[route()];$('main').innerHTML=f?f():'';labelsAsHeadings();if(WIRE[route()])WIRE[route()]();stamp();window.scrollTo({top:0,behavior:'instant'});}
 addEventListener('hashchange',render);
 addEventListener('DOMContentLoaded',()=>{fileRestore().then(()=>{if(route()==='workspace')render();});dirRestore().then(()=>{if(route()==='intake'){render();if(dirState==='connected')dirScan().then(n=>{if(n)render();});}});const b=document.getElementById('themebtn');if(b)b.onclick=()=>{S.lite=!S.lite;save();applyTheme();b.textContent=S.lite?'Switch to the operations wall':'Switch to daylight';render();};});
+/* every card is titled by a styled div, which reads as nothing to a screen
+   reader. the look is already right, so the semantics are added rather than
+   the markup rewritten. */
+function labelsAsHeadings(){
+  const m=$('main');if(!m)return;
+  m.querySelectorAll('.lab,.chk').forEach(e=>{
+    if(e.getAttribute('role'))return;
+    e.setAttribute('role','heading');e.setAttribute('aria-level','2');
+  });
+  m.querySelectorAll('.wp h4').forEach(e=>e.removeAttribute('role'));
+}
 function head(eyebrow,title,lede,right){
   return '<div class="top"><div><div class="eyebrow">'+esc(eyebrow)+'</div><h1>'+esc(title)+'</h1>'+
     (lede?'<div class="lede">'+esc(lede)+'</div>':'')+'</div>'+(right||'')+'</div>';
