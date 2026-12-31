@@ -8,7 +8,8 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
 <style>
-:root{--bg:#070A0F;--panel:#0E141E;--panel2:#141C28;--soft:#172030;--ink:#E9EFF7;--mute:#93A4BC;--faint:#5E728C;--line:#1C2736;--amber:#FBBF24;--amberbg:#2A1F08;--amberln:#4A3A12;--blue:#2DD4F5;--bluebg:#07242E;--green:#34D399;--greenbg:#07251C;--red:#FB7185;--glow:0 0 0 1px rgba(45,212,245,.18), 0 0 28px -8px rgba(45,212,245,.35)}
+:root{--bg:#0B0C0E;--panel:#131517;--panel2:#191C1F;--soft:#1F2326;--ink:#ECEBE8;--mute:#9A9893;--faint:#6B6965;--line:#272B2F;--amber:#D98A2B;--amberbg:#2A1D0E;--amberln:#46331A;--blue:#7C9CB5;--bluebg:#16212A;--green:#6E9E78;--greenbg:#152016;--red:#C4615B;--glow:0 0 0 1px rgba(124,156,181,.16)}
+body.lite{--bg:#F6F5F2;--panel:#FFFFFF;--panel2:#FAF9F7;--soft:#EFEDE8;--ink:#15181B;--mute:#55595E;--faint:#8A8D91;--line:#DEDCD6;--amber:#9A5B12;--amberbg:#FBF1E2;--amberln:#E8D5B4;--blue:#355A77;--bluebg:#E8EFF4;--green:#2F6B3C;--greenbg:#E6F0E7;--red:#9B332D;--glow:0 0 0 1px rgba(53,90,119,.14)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;font-size:14px}
 .app{display:flex;min-height:100vh}
@@ -207,7 +208,7 @@ h1{letter-spacing:-.025em}
   <nav class="side">
     <div><div class="ttl">Control tower</div><div class="sub" id="client">No client loaded</div></div>
     <div class="nav" id="nav"></div>
-    <div class="foot">Agent supervised by<br>I. Chua<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">Nothing you paste leaves this browser. Events, rules and the log are held on this device only, and clearing the queue clears them.</div></div>
+    <div class="foot"><button class="btn sec" id="themebtn" style="width:100%;margin-bottom:14px">Switch to daylight</button>Agent supervised by<br>I. Chua<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">Nothing you paste leaves this browser. Events, rules and the log are held on this device only, and clearing the queue clears them.</div></div>
   </nav>
   <main class="main" id="main" aria-live="polite"></main>
 </div>
@@ -437,6 +438,8 @@ if(!S.rev||typeof S.rev!=='object')S.rev={snaps:[]};
 if(!Array.isArray(S.rev.snaps))S.rev.snaps=[];
 if(!S.inv.cfg)S.inv.cfg={codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6};
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
+function applyTheme(){document.body.classList.toggle('lite',S.lite===true);}
+
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=t=>(' '+String(t).toLowerCase().replace(/[^a-z0-9]+/g,' ')+' ').replace(/\s+/g,' ');
@@ -512,8 +515,9 @@ function nav(){
 }
 const route=()=>{const h=(location.hash||'#command').slice(1);return SCREENS.some(s=>s.k===h)?h:'command';};
 function stamp(){const e=$('client');if(!e)return;const n=S.queue.length;if(!n){e.textContent='No client loaded';return;}e.innerHTML='<span class="live"><i></i>'+(S.sample?'Sample day':'Live')+'</span>'+'<span style="color:var(--faint);margin-left:8px">'+n+' event'+(n===1?'':'s')+'</span>';}
-function render(){nav();const f=VIEW[route()];$('main').innerHTML=f?f():'';if(WIRE[route()])WIRE[route()]();stamp();window.scrollTo({top:0,behavior:'instant'});}
+function render(){applyTheme();nav();const f=VIEW[route()];$('main').innerHTML=f?f():'';if(WIRE[route()])WIRE[route()]();stamp();window.scrollTo({top:0,behavior:'instant'});}
 addEventListener('hashchange',render);
+addEventListener('DOMContentLoaded',()=>{const b=document.getElementById('themebtn');if(b)b.onclick=()=>{S.lite=!S.lite;save();applyTheme();b.textContent=S.lite?'Switch to the operations wall':'Switch to daylight';render();};});
 function head(eyebrow,title,lede,right){
   return '<div class="top"><div><div class="eyebrow">'+esc(eyebrow)+'</div><h1>'+esc(title)+'</h1>'+
     (lede?'<div class="lede">'+esc(lede)+'</div>':'')+'</div>'+(right||'')+'</div>';
