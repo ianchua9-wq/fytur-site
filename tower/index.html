@@ -450,6 +450,7 @@ function bookCost(ref,cause,party,amount,recoverable){
 }
 const SCREENS=[
  {k:'command',n:'Live',pill:null},
+ {k:'chain',n:'Chain',pill:null},
  {k:'queue',n:'Events',pill:null},
  {k:'decisions',n:'Decisions',pill:null},
  {k:'gaps',n:'Gaps',pill:null},
@@ -461,7 +462,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -1100,6 +1101,50 @@ VIEW.command=()=>{
 };
 
 /* ---------- THE CASE ---------- */
+
+/* ---------- CHAIN ---------- */
+const CHAIN=[
+ {s:'Inbound raw material',w:'The buyer\u2019s supply planner',a:'What makes a late inbound an exception the tower is told about, and the tolerance that triggers it.',r:[],q:'Who tells the tower when inbound slips, and how many days late is late?'},
+ {s:'Manufacturing',w:'The plant scheduler',a:'When a schedule change reaches the tower, and in what form.',r:[],q:'When the line re-sequences, who tells the tower, and before or after the booking is made?'},
+ {s:'Planning',w:'The demand and supply planner',a:'Whose forecast the tower books freight against, and what happens when two forecasts disagree.',r:[],q:'Which plan is the one the tower books against?'},
+ {s:'Cargo ready',w:'The supplier, confirmed by the planner',a:'What ready means, who confirms it, and what the tower does when ready slips after booking.',r:['E-07'],q:'Who confirms cargo ready, and is their confirmation binding on the booking?'},
+ {s:'Pick up',w:'The tower, inside the booking rules',a:'The booking window, and who carries the cost of a missed one.',r:['E-04','E-06'],q:'If a pick-up is missed, whose cost is it before anyone asks?'},
+ {s:'Pre-leg',w:'The tower',a:'Cut-off times and who owns each document.',r:['E-04','E-06'],q:'Who owns the document set, and who pays when it is late?'},
+ {s:'Main leg',w:'The customer for cost, the tower for recovery',a:'ETA tolerance, and the value above which a cost needs approval.',r:['E-01','E-05','E-06','E-10','E-12','E-16'],q:'What is the approval threshold, and who holds it out of hours?'},
+ {s:'Post-leg',w:'The customer for any cost',a:'Free time per the tariff or service contract, and who clears.',r:['E-03','E-15'],q:'Where is free time written down, and who reads the clock?'},
+ {s:'Delivery',w:'The receiving site',a:'Slot discipline, and what counts as proof of delivery.',r:['E-02','E-08','E-09'],q:'What counts as delivered, and who may say so?'},
+ {s:'Payment',w:'The customer\u2019s finance team',a:'What makes a charge disputed, who holds it, and how long a hold may run.',r:[],q:'Who disputes a charge, and does the tower hear about it?'}
+];
+const CROSS=[
+ {r:'E-11',t:'Data quality and mass false exceptions'},
+ {r:'E-13',t:'The agreed channel being bypassed'},
+ {r:'E-14',t:'Exceptions resolved locally and not reported'}
+];
+VIEW.chain=()=>{
+  const covered=CHAIN.filter(c=>c.r.length>=2).length;
+  const thin=CHAIN.filter(c=>c.r.length===1).length;
+  const blank=CHAIN.filter(c=>!c.r.length).length;
+  const band=(c)=>!c.r.length?'<span class="badge a">Blank</span>':(c.r.length===1?'<span class="badge n">Thin</span>':'<span class="badge g">Covered</span>');
+  return head('From raw material to payment','Chain',
+    'The ten stages of the customer\u2019s own chain, and whether anything written down governs each one. Execution screens cover the transport window only. Governance has to cover all of it.')+
+  tiles([['Stages covered',covered],['Thin or blank',thin+blank],['Rules mapped',CHAIN.reduce((a,c)=>a+c.r.length,0)+' of 16']])+
+  '<section class="card"><div class="lab">Stage by stage</div>'+
+  '<table style="margin-top:8px"><thead><tr><th>Stage</th><th>Who decides</th><th>The agreement that must exist</th><th>Rules</th><th></th></tr></thead><tbody>'+
+  CHAIN.map(c=>'<tr><td><b>'+esc(c.s)+'</b></td><td>'+esc(c.w)+'</td><td>'+esc(c.a)+'</td>'+
+    '<td>'+(c.r.length?c.r.map(r=>'<span class="badge b">'+esc(r)+'</span>').join(' '):'<span class="say">none</span>')+'</td>'+
+    '<td>'+band(c)+'</td></tr>').join('')+'</tbody></table>'+
+  '<p class="note" style="margin-top:12px">A stage with no rule is not a stage without problems. It is a stage where the tower has nothing to check an event against, so every event there becomes a phone call.</p></section>'+
+  '<section class="card"><div class="lab">Ask these before the first event arrives</div>'+
+  '<table style="margin-top:8px"><thead><tr><th>Stage</th><th>The question</th></tr></thead><tbody>'+
+  CHAIN.filter(c=>c.r.length<2).map(c=>'<tr><td><b>'+esc(c.s)+'</b></td><td>'+esc(c.q)+'</td></tr>').join('')+
+  '</tbody></table>'+
+  '<p class="note" style="margin-top:12px">Every one of these has a written answer or it does not. Where it does not, the gap is the client\u2019s, not the provider\u2019s, and it will be charged to the provider anyway.</p></section>'+
+  '<section class="card"><div class="lab">Runs across every stage</div>'+
+  '<table style="margin-top:8px"><thead><tr><th>Rule</th><th>What it governs</th></tr></thead><tbody>'+
+  CROSS.map(c=>'<tr><td><span class="badge b">'+esc(c.r)+'</span></td><td>'+esc(c.t)+'</td></tr>').join('')+'</tbody></table>'+
+  '<p class="note" style="margin-top:12px">These three are not stage rules. They govern the engagement itself, and they are the ones that decide whether the other thirteen are ever applied.</p></section>';
+};
+
 VIEW.pitch=()=>{
   const g=S.gaps,pct=coverage().pct;
   return head('Why this is different','Method','')+
