@@ -1135,7 +1135,7 @@ VIEW.spot=()=>{
     'A lane with no contracted rate needs a quote before anything moves. The tower collects them, costs them side by side, and puts the award in front of whoever pays.')+
   tiles([['Open requests',open],['Quotes in',quotes],['Still waiting on a first quote',awaiting]])+
   '<section class="card"><div class="lab">Raise a request</div>'+
-  '<div class="row3" style="margin-top:9px"><input id="splane" placeholder="Lane, e.g. SIN-RTM"><input id="spequip" placeholder="Equipment, e.g. 1 x 40HC"><input id="spready" type="date" aria-label="Cargo ready"><input id="spneed" type="date" aria-label="Needed by"></div>'+
+  '<div class="row3" style="margin-top:9px"><input id="splane" style="flex:1;min-width:150px" placeholder="Lane, e.g. SIN-RTM"><input id="spequip" style="flex:1;min-width:150px" placeholder="Equipment, e.g. 1 x 40HC"><label class="say" style="flex:1;min-width:150px">Cargo ready<input id="spready" type="date"></label><label class="say" style="flex:1;min-width:150px">Needed by<input id="spneed" type="date"></label></div>'+
   '<div class="btnrow"><button class="btn" id="spadd">Raise it</button><span class="err" id="spsay"></span></div>'+
   '<p class="note" style="margin-top:12px">If the lane already carries an allocation on the Allocation screen, the tower says so rather than letting a contracted lane quietly go to spot. That leak is usually invisible until the quarterly review.</p></section>'+
   (!reqs.length?'<div class="empty">No spot requests yet. Raise one above.</div>'
@@ -1151,7 +1151,7 @@ VIEW.spot=()=>{
          '<td>'+(r.awarded?(r.awarded===j?'<span class="badge g">Awarded</span>':''):'<button class="btn sec" data-aw="'+i+'_'+j+'">Award</button>')+'</td></tr>').join('')+
        '</tbody></table>':'<p class="say" style="margin-top:10px">No quotes in yet.</p>')+
      (r.awarded!=null?'<p class="note" style="margin-top:12px">Awarded to '+esc(r.q[r.awarded].who)+' by '+esc(r.by||'the customer')+'. The cost is booked on the Cost screen against this lane.</p>'
-      :'<div class="row3" style="margin-top:11px"><input id="spq_who_'+i+'" placeholder="Provider"><input id="spq_rate_'+i+'" placeholder="Rate USD" inputmode="decimal"><input id="spq_days_'+i+'" placeholder="Transit days" inputmode="numeric"><input id="spq_valid_'+i+'" type="date" aria-label="Valid to"></div>'+
+      :'<div class="row3" style="margin-top:11px"><input id="spq_who_'+i+'" style="flex:1;min-width:150px" placeholder="Provider"><input id="spq_rate_'+i+'" style="flex:1;min-width:150px" placeholder="Rate USD" inputmode="decimal"><input id="spq_days_'+i+'" style="flex:1;min-width:150px" placeholder="Transit days" inputmode="numeric"><label class="say" style="flex:1;min-width:150px">Valid to<input id="spq_valid_'+i+'" type="date"></label></div>'+
       '<div class="btnrow"><label class="say"><input type="checkbox" id="spq_space_'+i+'" style="width:auto;margin-right:6px">Space confirmed</label>'+
       '<button class="btn sec" data-q="'+i+'">Add this quote</button>'+
       '<button class="btn sec" data-rdel2="'+i+'">Close the request</button></div>'+
