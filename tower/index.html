@@ -887,7 +887,13 @@ function placeXY(name){
   /* a bare country code, as the event references use */
   const up=raw.toUpperCase().replace(/[^A-Z]/g,'');
   if(up.length===2&&PORTS[up])return [PORTS[up][0],PORTS[up][1]];
-  if(up.length===5&&PORTS[up.slice(0,2)]&&PLACES[up.toLowerCase()])return PLACES[up.toLowerCase()];
+  /* UN/LOCODE is two letters of country then three of port: THLCH, NLRTM, USLAX */
+  if(up.length===5){
+    const tail=up.slice(2).toLowerCase();
+    if(PLACES[tail])return PLACES[tail];
+    if(PORTS[up.slice(0,2)])return [PORTS[up.slice(0,2)][0],PORTS[up.slice(0,2)][1]];
+  }
+  if(up.length===3&&PLACES[up.toLowerCase()])return PLACES[up.toLowerCase()];
   /* the port name held in the country table */
   for(const c in PORTS){if(PORTS[c][2].toLowerCase()===k)return [PORTS[c][0],PORTS[c][1]];}
   /* last resort: a leading word that is itself a known place */
@@ -2132,6 +2138,51 @@ WIRE.cost=()=>{
 };
 
 /* ---------- RISK MONITOR ---------- */
+/* ---- a watchlist read as a calendar, not a table ---- */
+function riskTimeline(rows,o){
+  o=o||{};
+  const W=o.w||920,PL=10,PR=10,PT=26,PB=30;
+  const live=rows.filter(r=>r.days!=null&&isFinite(r.days));
+  if(!live.length)return '<div class="empty" style="margin-top:12px">Nothing on watch.</div>';
+  const ds=live.map(r=>r.days);
+  const lo=Math.min(-7,Math.min.apply(null,ds)-2);
+  const hi=Math.max(30,Math.max.apply(null,ds)+4);
+  const X=d=>PL+(W-PL-PR)*((d-lo)/(hi-lo));
+  /* lay the entries out first so the drawing knows how tall it has to be */
+  const sorted=live.slice().sort((a,b)=>a.days-b.days),lanes=[],placed=[];
+  sorted.forEach(r=>{
+    const x=X(r.days);let row=0;
+    while(lanes[row]!=null&&x-lanes[row]<110)row++;
+    lanes[row]=x;placed.push({r:r,x:x,row:row});
+  });
+  const H=Math.max(o.h||150, PT+8+lanes.length*22+PB);
+  const base=H-PB;
+  let grid='',ticks='';
+  for(let d=Math.ceil(lo/7)*7;d<=hi;d+=7){
+    const x=X(d);
+    grid+='<line x1="'+x.toFixed(1)+'" y1="'+PT+'" x2="'+x.toFixed(1)+'" y2="'+base+'" stroke="var(--line)" stroke-width="1"/>';
+    ticks+='<text x="'+x.toFixed(1)+'" y="'+(base+16)+'" text-anchor="middle" font-size="10" fill="var(--faint)">'+(d===0?'today':(d>0?'+'+d+'d':d+'d'))+'</text>';
+  }
+  const x0=X(0);
+  const now='<line x1="'+x0.toFixed(1)+'" y1="'+(PT-8)+'" x2="'+x0.toFixed(1)+'" y2="'+base+'" stroke="var(--ink)" stroke-width="1.5"/>'+
+    '<text x="'+x0.toFixed(1)+'" y="'+(PT-13)+'" text-anchor="middle" font-size="9.5" letter-spacing="1.2" fill="var(--ink)">NOW</text>';
+  const marks=placed.map(p=>{
+    const r=p.r,x=p.x,y=PT+8+p.row*22;
+    const col=r.days<0?'var(--faint)':r.days<=7?'var(--red)':r.days<=21?'var(--amber)':'var(--blue)';
+    return '<g><line x1="'+x.toFixed(1)+'" y1="'+base+'" x2="'+x.toFixed(1)+'" y2="'+(y+4).toFixed(1)+'" stroke="'+col+'" stroke-width="1" stroke-opacity=".5"/>'+
+      '<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="4.4" fill="'+col+'"/>'+
+      '<text x="'+(x+8).toFixed(1)+'" y="'+(y+3.5).toFixed(1)+'" font-size="11" fill="var(--ink)">'+esc(String(r.where).slice(0,26))+
+      (r.hits?' <tspan fill="var(--amber)">\u00b7 '+r.hits+'</tspan>':'')+'</text>'+
+      '<title>'+esc(r.where+' \u2014 '+r.what+'\nstarts '+r.start+(r.hits?'\n'+r.hits+' event'+(r.hits===1?'':'s')+' exposed':''))+'</title></g>';
+  }).join('');
+  return '<div class="chart"><svg class="spark" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Watchlist timeline">'+
+    grid+'<line x1="'+PL+'" y1="'+base+'" x2="'+(W-PR)+'" y2="'+base+'" stroke="var(--line)" stroke-width="1"/>'+
+    ticks+now+marks+'</svg></div>';
+}
+function riskShipments(where){
+  const k=norm(where).trim();if(!k)return [];
+  return (S.tr.rows||[]).filter(s=>norm(s.origin+' '+s.dest+' '+s.vessel+' '+s.ref).includes(' '+k+' '));
+}
 VIEW.risk=()=>{
   const q=S.queue.filter(x=>!x.done);
   const withExp=S.risk.map(r=>{
@@ -2140,7 +2191,27 @@ VIEW.risk=()=>{
   });
   const soon=withExp.filter(r=>r.days<=7).length;
   return head('Announced, not yet arrived','Risk','A watchlist of announced events against the lanes in the queue. Entries are kept by hand: a live feed is an integration, and this does not pretend to have one.')+
-  tiles([['On watch',S.risk.length],['Inside seven days',soon],['Queue items exposed',withExp.reduce((a,r)=>a+r.hits,0)]])+
+  bigNums([
+    [String(S.risk.length),'On the watchlist','Announced, not yet arrived',''],
+    [String(soon),'Start inside seven days',soon?'Decide before they start, not after':'Nothing imminent',soon?'dn':'up'],
+    [String(withExp.reduce((a,r)=>a+r.hits,0)),'Events exposed','Matched against what is in the queue',''],
+    [String(withExp.reduce((a,r)=>a+riskShipments(r.where).length,0)),'Shipments exposed',(S.tr.rows||[]).length?'Matched against the main leg data':'No main leg data loaded','']
+  ])+
+  (S.risk.length?'<section class="card"><div class="lab">What is coming, and when</div>'+
+    riskTimeline(withExp,{})+
+    '<div class="chlg"><span><b style="background:var(--red)"></b>starts inside seven days</span>'+
+    '<span><b style="background:var(--amber)"></b>inside three weeks</span>'+
+    '<span><b style="background:var(--blue)"></b>further out</span>'+
+    '<span><b style="background:var(--faint)"></b>already started</span></div>'+
+    '<p class="note" style="margin-top:10px">A number beside an entry is how many events in the queue name that place. Re-routing is a cost decision, so the point of this page is to see what is coming while there is still time to put costed options in front of the customer.</p></section>':'')+
+  (withExp.some(r=>r.hits||riskShipments(r.where).length)?'<section class="card"><div class="lab">What each one touches</div>'+
+    barsH(withExp.filter(r=>r.hits||riskShipments(r.where).length)
+      .map(r=>{const sh=riskShipments(r.where).length;
+        return [r.where+' · '+String(r.what).slice(0,34),r.hits+sh,
+          r.days<=7?'var(--red)':r.days<=21?'var(--amber)':'var(--blue)',
+          (r.hits?r.hits+' event'+(r.hits===1?'':'s'):'')+(r.hits&&sh?', ':'')+(sh?sh+' shipment'+(sh===1?'':'s'):'')];})
+      .sort((a,b)=>b[1]-a[1]),{})+
+    '</section>':'')+
   '<section class="card"><div class="lab">Add to the watchlist</div>'+
   '<div class="row3" style="margin-top:9px"><input id="rwhere" placeholder="Port, lane or origin, e.g. transhipment"><input id="rwhat" placeholder="What, e.g. announced strike"><input id="rdate" type="date" aria-label="Starts"></div>'+
   '<div class="btnrow"><button class="btn" id="radd">Add</button><button class="btn sec" id="rclear">Clear</button><span class="err" id="rsay"></span></div></section>'+
@@ -3706,7 +3777,43 @@ VIEW.review=()=>{
   return head('What moved, and who owns it','Review',
     'A period review runs on direction, not on a number. Close a period and every measure is held against where it stood, by the party accountable for it.',
     '<div class="chips" style="align-self:flex-start"><button class="chip" id="revpack">Download the review pack</button></div>')+
-  tiles([['Improved',last?better:'\u2013'],['Worse',last?worse:'\u2013'],['Actions open',open]])+
+  bigNums([
+    [last?String(better):'\u2013','Measures improved',last?'Against '+(last.label||last.on):'No period closed yet',better?'up':''],
+    [last?String(worse):'\u2013','Measures got worse',last?'These are the conversation':'No period closed yet',worse?'dn':''],
+    [String(open),'Actions open now',last?'Against '+last.open+' at the last close':'Nothing to compare',open?'wa':'up'],
+    [(coverage().pct==null?'\u2013':coverage().pct+'%'),'Exception coverage',allRules().length+' rules in force','']
+  ])+
+  (function(){
+    /* the picture the room looks at first: direction, then the clocks, then the trend */
+    const parts=[];
+    if(last&&(better||worse)){
+      const moved=[];
+      KPIS.forEach(g=>g[3].forEach(r=>{
+        if(!r[2])return;
+        const d=revDelta(r[2],n[r[2]],last.k?last.k[r[2]]:null);
+        if(d&&d.d!==0)moved.push([r[0]+' \u00b7 '+g[1],Math.abs(d.d),d.good===false?'var(--red)':d.good===true?'var(--green)':'var(--blue)',(d.d>0?'+':'\u2212')+fmtN(Math.abs(d.d))+(r[3]||'')]);
+      }));
+      if(moved.length)parts.push('<section class="card"><div class="lab">What moved, and in which direction</div>'+
+        barsH(moved.sort((a,b)=>b[1]-a[1]).slice(0,12),{})+
+        '<div class="chlg"><span><b style="background:var(--green)"></b>better</span><span><b style="background:var(--red)"></b>worse</span><span><b style="background:var(--blue)"></b>moved, neither better nor worse</span></div>'+
+        '<p class="note" style="margin-top:10px">Length is the size of the move. Colour is the direction, because a number going up is good on some of these measures and bad on others.</p></section>');
+    }
+    const cv=histSeries('cov');
+    if(cv.points.filter(p=>p!=null).length>1)
+      parts.push('<section class="card"><div class="lab">Exception coverage over time</div>'+
+        lineChart([{name:'Rule coverage',colour:'var(--green)',points:cv.points}],cv.labels,{h:180,w:900,fmt:v=>Math.round(v)+'%'})+
+        '<p class="note" style="margin-top:10px">Recorded by the tower as the data changed, so this exists whether or not anyone remembered to close a period.</p></section>');
+    const scope=[['Customer',0],['Carrier and forwarder',0],['The tower',0]];
+    KPIS.forEach((g,i)=>{const vals=g[3].filter(r=>r[2]&&n[r[2]]!=null);if(scope[i])scope[i][1]=vals.length;});
+    const noSrc=KPIS.reduce((a,g)=>a+g[3].filter(r=>!r[2]||n[r[2]]==null).length,0);
+    if(scope.some(s=>s[1])||noSrc)
+      parts.push('<section class="card"><div class="lab">What this review can actually measure</div>'+
+        donut(scope.map((s,i)=>[s[0]+' measures with a source',s[1],['var(--blue)','var(--amber)','var(--green)'][i]])
+          .concat(noSrc?[['No source loaded',noSrc,'var(--soft)']]:[]),
+          {centreLab:'MEASURES'})+
+        '<p class="note" style="margin-top:10px">A measure with no source behind it is left out of the direction count rather than shown flat, because flat and unknown are not the same thing and a room cannot tell them apart.</p></section>');
+    return parts.join('');
+  })()+
   '<section class="card"><div class="lab">The period</div>'+
   (last?'<p class="say" style="margin-top:8px">Measured against the position closed on <b>'+esc(last.on)+'</b>'+(last.label?' \u2014 '+esc(last.label):'')+'. '+open+' action'+(open===1?'':'s')+' open now, against '+last.open+' then.</p>'
    :'<p class="say" style="margin-top:8px">No period has been closed yet, so there is nothing to compare against. Close one now and it becomes the baseline for the next review. Nothing is invented and no history is assumed.</p>')+
