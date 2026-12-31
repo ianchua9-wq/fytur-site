@@ -1806,6 +1806,81 @@ function wgSince(){
   const s=Math.round((Date.now()-wgWrote)/1000);
   return s<60?'written '+s+' seconds ago':'written '+Math.round(s/60)+' minutes ago';
 }
+/* ---- the whole widget, with the numbers already in it ----
+   every step between here and a working home screen is a step that can
+   fail quietly, so there are none: this returns a finished script. */
+function widgetScript(){
+  const feed=JSON.stringify(widgetFeed(),null,1);
+  return [
+"// fytur control tower \u2014 iPhone home screen widget",
+"// Written by the tower on "+new Date().toLocaleString('en-GB')+". The figures are already in it.",
+"//",
+"// 1. Install Scriptable (free, App Store)",
+"// 2. Scriptable \u2192 + \u2192 paste all of this \u2192 name it: Fytur Tower",
+"// 3. Long-press the home screen \u2192 + \u2192 Scriptable \u2192 Medium",
+"//    \u2192 Edit Widget \u2192 Script: Fytur Tower",
+"//",
+"// To refresh later, copy a new script from the tower and paste over this one.",
+"",
+"const FEED = "+feed+";",
+"",
+"const INK=new Color('#ECEBE8'), MUTE=new Color('#8B8985'), BG=new Color('#0B0C0E');",
+"const GOOD=new Color('#6E9E78'), WARN=new Color('#D98A2B'), BAD=new Color('#C4615B');",
+"const tone=t=>t==='bad'?BAD:t==='warn'?WARN:t==='good'?GOOD:INK;",
+"",
+"function age(iso){",
+"  if(!iso) return 'age unknown';",
+"  const m=Math.round((Date.now()-new Date(iso).getTime())/60000);",
+"  if(m<1) return 'just now';",
+"  if(m<60) return m+' min old';",
+"  const h=Math.round(m/60);",
+"  return h<48 ? h+'h old' : Math.round(h/24)+'d old';",
+"}",
+"",
+"const small=(config.widgetFamily||'medium')==='small';",
+"const w=new ListWidget();",
+"w.backgroundColor=BG;",
+"w.setPadding(14,14,14,14);",
+"",
+"const head=w.addStack();",
+"head.centerAlignContent();",
+"const b=head.addText('FYTUR'); b.font=Font.boldSystemFont(9); b.textColor=MUTE;",
+"head.addSpacer();",
+"const a=head.addText(age(FEED.asOf)); a.font=Font.systemFont(9); a.textColor=MUTE;",
+"",
+"w.addSpacer(7);",
+"const line=w.addText(FEED.headline||'\u2014');",
+"line.font=Font.semiboldSystemFont(small?13:15);",
+"line.textColor=INK; line.lineLimit=small?2:1;",
+"",
+"w.addSpacer(9);",
+"const row=w.addStack(); row.spacing=14;",
+"(FEED.tiles||[]).slice(0,small?2:4).forEach(t=>{",
+"  const c=row.addStack(); c.layoutVertically(); c.spacing=2;",
+"  const v=c.addText(String(t.v)); v.font=new Font('Menlo-Bold',19); v.textColor=tone(t.tone); v.lineLimit=1;",
+"  const k=c.addText(String(t.k).toUpperCase()); k.font=Font.semiboldSystemFont(8); k.textColor=MUTE; k.lineLimit=1;",
+"});",
+"",
+"if(!small && (FEED.needs||[]).length){",
+"  w.addSpacer(9);",
+"  const n=FEED.needs[0];",
+"  const t=w.addText('\u2192 '+n.src+': '+n.what);",
+"  t.font=Font.systemFont(10.5); t.textColor=MUTE; t.lineLimit=2;",
+"}",
+"",
+"w.addSpacer();",
+"const foot=w.addText(FEED.account||''); foot.font=Font.systemFont(9); foot.textColor=MUTE; foot.lineLimit=1;",
+"",
+"if(config.runsInWidget){ Script.setWidget(w); } else { small?w.presentSmall():w.presentMedium(); }",
+"Script.complete();"
+  ].join('\n');
+}
+function widgetScriptDownload(){
+  const blob=new Blob([widgetScript()],{type:'text/javascript'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='fytur-tower-widget.js';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
 function widgetDownload(){
   const blob=new Blob([JSON.stringify(widgetFeed(),null,1)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
@@ -1860,8 +1935,13 @@ VIEW.workspace=()=>{
    '<div class="say" id="rsinsay" style="margin-top:9px"></div></section>'+
   '<section class="card"><div class="lab">The feed your phone widget reads</div>'+
    '<p class="say" style="margin-top:9px;line-height:1.7;max-width:52em">Eight numbers and nothing else \u2014 no shipment references, no customers, no rates, no lanes. Point this at <b>iCloud Drive \u2192 Scriptable</b> and the tower writes the figures there as you work. Apple carries the file to your phone and the widget reads it from the handset. There is no server, no hosting and no public link anywhere in that chain.</p>'+
+   '<div class="box" style="margin-top:12px;border-color:var(--blue)"><div class="lab">The one-step way</div>'+
+    '<p class="say" style="margin-top:6px">Copy a finished script with tonight\u2019s numbers already inside it. Paste it into Scriptable and add the widget. Nothing to configure, no file to move, no folder to find. Copy a fresh one whenever you want the numbers updated.</p>'+
+    '<div class="btnrow"><button class="btn" id="wgscript">Copy the whole widget script</button>'+
+    '<button class="btn sec" id="wgscriptdl">Download it as a file</button>'+
+    '<span class="say" id="wgssay"></span></div></div>'+
    '<div class="box" style="margin-top:12px"><div class="lab">'+
-    (wgState==='connected'?'Writing the feed':wgState==='locked'?'Needs permission again':'Not connected')+'</div>'+
+    (wgState==='connected'?'Writing the feed':wgState==='locked'?'Needs permission again':'Keeping it up to date by itself')+'</div>'+
     '<p class="say" style="margin-top:6px">'+
     (wgState==='connected'?esc(wgSince())+'. It updates a few seconds after the numbers change.'
      :wgState==='locked'?esc(wgErr||'A browser forgets file permission when the tab closes. One click restores it.')
@@ -1915,6 +1995,15 @@ WIRE.workspace=()=>{
     WS.list=WS.list.filter(x=>x.slug!==w.slug);
     if(!WS.list.length)WS.list=[{slug:'default',name:'First account',created:today()}];
     wsSave();render();});
+  const wgs=$('wgscript');
+  if(wgs)wgs.onclick=async()=>{
+    const t=widgetScript();
+    try{await navigator.clipboard.writeText(t);wgs.textContent='Copied \u2014 now paste it into Scriptable';
+      setTimeout(()=>{wgs.textContent='Copy the whole widget script';},3000);}
+    catch(x){sayTo('wgssay','The clipboard was refused. Use the download instead.');}
+  };
+  const wgsd=$('wgscriptdl');
+  if(wgsd)wgsd.onclick=()=>{widgetScriptDownload();sayTo('wgssay','Saved as fytur-tower-widget.js');};
   const wgp=$('wgpick');
   if(wgp)wgp.onclick=()=>{wgAttach().then(render).catch(x=>sayTo('wgsay',x.message||'That location could not be used.'));};
   const wgg=$('wggrant');
