@@ -406,12 +406,14 @@ const DECISIONS=[
  diff:"Judgement"}
 ];
 const LS='fytur-ct-v1';
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}}};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
 if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
 if(!Array.isArray(S.bk.list))S.bk.list=[];
 if(!S.bk.tmpl||typeof S.bk.tmpl!=='object')S.bk.tmpl={};
+if(!S.al||typeof S.al!=='object')S.al={rows:[]};
+if(!Array.isArray(S.al.rows))S.al.rows=[];
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -456,6 +458,7 @@ const SCREENS=[
  {k:'chain',n:'Chain',pill:null},
  {k:'booking',n:'Booking',pill:null},
  {k:'docs',n:'Documents',pill:null},
+ {k:'alloc',n:'Allocation',pill:null},
  {k:'queue',n:'Events',pill:null},
  {k:'decisions',n:'Decisions',pill:null},
  {k:'gaps',n:'Gaps',pill:null},
@@ -467,7 +470,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:(S.queue.length?Math.max(0,DECISIONS.length-S.dec.i):0), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:(S.queue.length?Math.max(0,DECISIONS.length-S.dec.i):0), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -1106,6 +1109,118 @@ VIEW.command=()=>{
 };
 
 /* ---------- THE CASE ---------- */
+
+/* ---------- ALLOCATION ---------- */
+const ALF=[
+ ['lane','Lane',[/\blane\b/i,/trade\s*lane/i,/route/i]],
+ ['carrier','Carrier or forwarder',[/carrier/i,/forwarder/i,/\blsp\b/i,/vendor/i,/supplier/i]],
+ ['party','2PL or 3PL',[/party/i,/\b2pl\b/i,/\b3pl\b/i,/\btype\b/i,/direct/i]],
+ ['alloc','Allocation promised',[/allocation/i,/\bmqc\b/i,/committed/i,/promised/i,/space/i]],
+ ['plan','Customer plan',[/plan/i,/forecast/i,/nominated/i]],
+ ['booked','Actually booked',[/booked/i,/actual/i,/shipped/i,/lifted/i]],
+ ['rate','Rate',[/\brate\b/i,/price/i,/cost/i,/buy/i]],
+ ['hrs','Hours to confirm',[/confirm/i,/\bhours\b/i,/\bhrs\b/i,/lead\s*time/i,/response/i]]
+];
+function alSample(){
+ return 'Lane,Carrier,Party,Allocation,Plan,Booked,Rate,Confirm Hours\n'+
+ 'SIN-RTM,Carrier A,2PL,40,38,36,1850,18\n'+
+ 'SIN-RTM,Forwarder B,3PL,0,10,12,2050,10\n'+
+ 'PKG-RTM,Carrier A,2PL,25,25,19,1790,22\n'+
+ 'LCH-LAX,Carrier C,2PL,30,30,31,2240,44\n'+
+ 'SGN-LGB,Forwarder D,3PL,0,15,15,2380,12\n'+
+ 'SHA-FXT,Carrier A,2PL,20,18,11,1960,52\n';
+}
+const is2=p=>/2\s*pl|direct|carrier/i.test(String(p||''));
+const origOf=l=>String(l||'').split(/[-\u2192>\/]/)[0].trim().toUpperCase();
+function alStats(rows){
+  const booked=rows.reduce((a,r)=>a+(r.booked||0),0);
+  const b2=rows.filter(r=>is2(r.party)).reduce((a,r)=>a+(r.booked||0),0);
+  const withAl=rows.filter(r=>r.alloc>0);
+  const promised=withAl.reduce((a,r)=>a+r.alloc,0);
+  const against=withAl.reduce((a,r)=>a+(r.booked||0),0);
+  // saving if a 3PL lane moves to the 2PL rate on the same lane
+  const byLane={};rows.forEach(r=>{(byLane[r.lane]=byLane[r.lane]||[]).push(r);});
+  let shift=0;const shiftRows=[];
+  Object.keys(byLane).forEach(l=>{
+    const g=byLane[l],d=g.filter(r=>is2(r.party)&&r.rate),f=g.filter(r=>!is2(r.party)&&r.rate);
+    if(!d.length||!f.length)return;
+    const best=d.reduce((a,b)=>b.rate<a.rate?b:a,d[0]);
+    f.forEach(r=>{const s=(r.rate-best.rate)*(r.booked||0);if(s>0){shift+=s;shiftRows.push({lane:l,from:r.carrier,to:best.carrier,per:r.rate-best.rate,vol:r.booked||0,save:s});}});
+  });
+  // confirmation time by origin
+  const org={};rows.forEach(r=>{if(r.hrs==null)return;const o=origOf(r.lane);(org[o]=org[o]||[]).push(r.hrs);});
+  const orgs=Object.keys(org).map(o=>({o:o,h:org[o].reduce((a,b)=>a+b,0)/org[o].length,n:org[o].length}));
+  const all=orgs.map(x=>x.h).sort((a,b)=>a-b);
+  const med=all.length?all[Math.floor(all.length/2)]:null;
+  orgs.forEach(x=>{x.slow=med!=null&&x.h>med*1.5;});
+  orgs.sort((a,b)=>b.h-a.h);
+  return {booked:booked,share2:booked?Math.round(b2/booked*100):null,promised:promised,against:against,
+    adher:promised?Math.round(against/promised*100):null,shift:shift,shiftRows:shiftRows,orgs:orgs,med:med};
+}
+VIEW.alloc=()=>{
+  const rows=S.al.rows||[],st=rows.length?alStats(rows):null;
+  const pc=v=>v==null?'\u2013':v+'%';
+  return head('Where the box actually goes','Allocation',
+    'What the carrier promised, what the customer planned, and what was booked \u2014 against each other. Plus what the split between direct and forwarder is costing.')+
+  tiles([['Against allocation',st?pc(st.adher):'\u2013'],['Booked direct',st?pc(st.share2):'\u2013'],['On the table',st?money(st.shift):'\u2013']])+
+  '<section class="card"><div class="lab">Paste or upload the allocation table</div>'+
+  '<textarea id="alin" placeholder="Lane,Carrier,Party,Allocation,Plan,Booked,Rate,Confirm Hours&#10;SIN-RTM,Carrier A,2PL,40,38,36,1850,18"></textarea>'+
+  '<div class="chips"><button class="chip" id="alsample">Load a sample table</button></div>'+
+  '<div class="btnrow"><button class="btn" id="alrun">Read it</button><button class="btn sec" id="alclear">Clear</button><span class="err" id="alsay"></span></div></section>'+
+  (!st?'<div class="empty">Nothing loaded. Paste an allocation table above, or '+'<button class="btn" id="alsample2" style="margin-top:12px;display:block">Load a sample table</button>'+
+    '<div class="note" style="margin-top:9px">Six invented lanes across four carriers, two of them forwarders.</div></div>'
+   :'<section class="card"><div class="lab">Lane by lane</div>'+
+    '<table style="margin-top:8px"><thead><tr><th>Lane</th><th>Carrier</th><th>Buying</th><th class="num">Promised</th><th class="num">Planned</th><th class="num">Booked</th><th class="num">Against allocation</th><th class="num">Against plan</th></tr></thead><tbody>'+
+    rows.map(r=>{
+      const a=r.alloc>0?Math.round((r.booked||0)/r.alloc*100):null;
+      const p=r.plan>0?Math.round((r.booked||0)/r.plan*100):null;
+      const col=v=>v==null?'<span class="say">\u2013</span>':(v<85||v>105?'<b style="color:var(--amber)">'+v+'%</b>':'<b>'+v+'%</b>');
+      return '<tr><td><b>'+esc(r.lane)+'</b></td><td>'+esc(r.carrier)+'</td>'+
+        '<td><span class="badge '+(is2(r.party)?'g':'n')+'">'+(is2(r.party)?'2PL direct':'3PL')+'</span></td>'+
+        '<td class="num">'+(r.alloc>0?r.alloc:'<span class="say">none</span>')+'</td><td class="num">'+(r.plan||'\u2013')+'</td><td class="num">'+(r.booked||0)+'</td>'+
+        '<td class="num">'+col(a)+'</td><td class="num">'+col(p)+'</td></tr>';}).join('')+
+    '</tbody></table>'+
+    '<p class="note" style="margin-top:12px">Adherence runs both ways. A carrier that promised space and did not hold it is one finding. A customer that booked well under its own plan is the other, and it is the one that loses the rate at renewal. Neither has an owner until someone writes down who is accountable for the number.</p></section>'+
+    (st.shiftRows.length?'<section class="card"><div class="lab">Direct against forwarder, on the same lane</div>'+
+      '<table style="margin-top:8px"><thead><tr><th>Lane</th><th>Bought through</th><th>Direct alternative</th><th class="num">Per unit</th><th class="num">Volume</th><th class="num">On the table</th></tr></thead><tbody>'+
+      st.shiftRows.map(s=>'<tr><td><b>'+esc(s.lane)+'</b></td><td>'+esc(s.from)+'</td><td>'+esc(s.to)+'</td><td class="num">'+money(s.per)+'</td><td class="num">'+s.vol+'</td><td class="num"><b>'+money(s.save)+'</b></td></tr>').join('')+
+      '</tbody></table>'+
+      '<p class="note" style="margin-top:12px">The arithmetic is the easy half. Moving the lane means the customer takes on the booking, the equipment chase and the exception handling that the forwarder was absorbing, so the saving is real only if someone is resourced to do that work. Price the second step into the case, not after it.</p></section>':'')+
+    '<section class="card"><div class="lab">How long a booking takes to confirm</div>'+
+    '<table style="margin-top:8px"><thead><tr><th>Origin</th><th class="num">Average hours</th><th class="num">Lanes</th><th></th></tr></thead><tbody>'+
+    st.orgs.map(o=>'<tr><td><b>'+esc(o.o)+'</b></td><td class="num">'+o.h.toFixed(0)+'</td><td class="num">'+o.n+'</td>'+
+      '<td>'+(o.slow?'<span class="badge a">Slow to confirm</span>':'<span class="badge g">Normal</span>')+'</td></tr>').join('')+
+    '</tbody></table>'+
+    '<p class="note" style="margin-top:12px">Slow means more than half again the median of the origins loaded here, which is '+(st.med==null?'\u2013':st.med.toFixed(0))+' hours. The usual cause at an origin like that is equipment, not the carrier\u2019s desk: a country that exports far more than it imports runs short of empties, so the confirmation waits on a box rather than on space. This page measures the delay. It does not have empty-equipment data and does not pretend to.</p></section>')+
+  '<section class="card"><div class="lab">What is not written down</div>'+
+  '<table style="margin-top:8px"><thead><tr><th>The question</th><th>Why it bites</th></tr></thead><tbody>'+
+  '<tr><td><b>Who decides whether a shipment goes direct or through a forwarder?</b></td><td>In most accounts the regional buyer decides by habit, and the saving is never captured because nobody owns the choice.</td></tr>'+
+  '<tr><td><b>What happens when the allocation is full?</b></td><td>Spot, forwarder, or wait. All three cost something, so under rule 1 it is the customer\u2019s call, and it needs a standing answer before the week it happens.</td></tr>'+
+  '<tr><td><b>Who carries the shortfall when the customer misses its own commitment?</b></td><td>The rate is renegotiated against whoever is in the room, which is rarely the function that under-booked.</td></tr>'+
+  '</tbody></table>'+
+  '<p class="note" style="margin-top:12px">None of the sixteen rules covers allocation. Put one of these through the Gaps screen and the tower will draft the rule that closes it.</p></section>';
+};
+WIRE.alloc=()=>{
+  const setS=id=>{const b=$(id);if(b)b.onclick=()=>{$('alin').value=alSample();alRun();};};
+  setS('alsample');setS('alsample2');
+  $('alclear').onclick=()=>{S.al.rows=[];save();render();};
+  $('alrun').onclick=alRun;
+};
+function alRun(){
+  const txt=$('alin').value.trim();$('alsay').textContent='';
+  if(txt.length<12){$('alsay').textContent='Paste an allocation table first, or load the sample.';return;}
+  const p=parseCSV(txt,400);
+  if(!p||p.rows.length<2){$('alsay').textContent='That does not read as a table. A header row and at least one lane are needed.';return;}
+  const head=p.rows[0].map(x=>String(x||'').trim()),map={};
+  ALF.forEach(d=>{map[d[0]]=guessCol(head,d[2]);});
+  if(map.lane<0||map.booked<0){$('alsay').textContent='A lane column and a booked column are needed at the least.';return;}
+  const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
+  const rows=p.rows.slice(1).map(r=>({lane:g(r,'lane'),carrier:g(r,'carrier')||'\u2014',party:g(r,'party'),
+    alloc:num(g(r,'alloc'))||0,plan:num(g(r,'plan'))||0,booked:num(g(r,'booked'))||0,
+    rate:num(g(r,'rate')),hrs:num(g(r,'hrs'))})).filter(r=>r.lane);
+  if(!rows.length){$('alsay').textContent='No lanes read from that file.';return;}
+  S.al.rows=rows;save();render();
+}
 
 /* ---------- DOCUMENT VERIFICATION ---------- */
 const INCOTERMS=['EXW','FCA','FAS','FOB','CFR','CIF','CPT','CIP','DAP','DPU','DDP'];
