@@ -288,7 +288,7 @@ const RULES = [
  {ref:"E-05",t:"Temperature or condition excursion",k:["temperature excursion","cold chain","reefer","excursion","out of specification"],d:"Secure the data log, stop further movement, notify the quality contact. Protecting the goods does not wait for cost approval.",e:"Always",r:"Full excursion record to the customer the same day"},
  {ref:"E-06",t:"Missed cut-off or rolled booking",k:["missed cut-off","rolled booking","cut-off","rolled","re-book","rebook"],d:"Confirm with the customer before re-booking.",e:"Re-booking needs premium freight or a mode change",r:"Exception raised; customer informed"},
  {ref:"E-07",t:"Short ship from supplier",k:["short ship","short shipped","partial shipment","balance quantity","under-delivered"],d:"Calculate cover and send the options with freight and cover impact. Confirm before releasing or holding.",e:"Always, where cover is affected",r:"Options with freight and cover impact sent to the customer"},
- {ref:"E-08",t:"Non-delivery or unsigned proof of delivery",k:["proof of delivery","unsigned pod","non-delivery","not arrived","nothing arrived","pod","unsigned"],d:"Trace to the last independent scan before any claim opens. An unsigned POD is not evidence of delivery.",e:"Trace inconclusive within the window the agreement names",r:"Investigation opened, ownership named, root cause analysis requested from the carrier"},
+ {ref:"E-08",t:"Non-delivery or unsigned proof of delivery",k:["proof of delivery","unsigned pod","non-delivery","not arrived","nothing arrived","pod","unsigned"],d:"Trace to the last independent scan before any claim opens. A proof of delivery that nobody signed is not evidence of delivery.",e:"Trace inconclusive within the window the agreement names",r:"Investigation opened, ownership named, root cause analysis requested from the carrier"},
  {ref:"E-09",t:"Damage or loss",k:["damage","damaged","cargo loss","loss claim","goods lost","broken","arrived damaged","cargo damaged","damage report","visibly damaged"],d:"Customer accountable throughout. The tower files and gathers the evidence.",e:"Claim contested",r:"Claim record and root cause analysis to the customer"},
  {ref:"E-10",t:"Carrier performance below the agreed threshold",k:["carrier performance","on-time delivery","on-time","otd","service level","control lane"],d:"Verify against a control lane, then act within the agreement. Where re-tender is not covered, propose the change and have the customer confirm it before making it.",e:"The number of consecutive measured periods the agreement names",r:"Performance record and notice copied to the customer"},
  {ref:"E-11",t:"Mass false exceptions or a data quality event",k:["false exceptions","data quality","duplicate exceptions","feed error","mass exceptions","spurious","reporting method","physically changed","fired at once","data correction"],d:"Identify the source and correct the rule. Never suppress silently. Any reduction in visibility is the customer's to accept.",e:"Always, where customer-visible events are affected",r:"Data quality finding issued with the count and the cause"},
@@ -1749,7 +1749,7 @@ const CLF=[
  ['gate','Gated out',[/gate\s*out/i,/gated/i,/picked\s*up/i,/collected/i]],
  ['leg','Final leg',[/final\s*leg/i,/\brail\b/i,/intermodal/i,/drayage/i,/on\s*carriage/i]],
  ['deliv','Delivered',[/delivered/i,/delivery\s*date/i]],
- ['pod','POD received',[/\bpod\b/i,/proof\s*of\s*delivery/i,/accept/i,/signed/i]],
+ ['pod','Proof of delivery received',[/\bpod\b/i,/proof\s*of\s*delivery/i,/accept/i,/signed/i]],
  ['empty','Empty returned',[/empty/i,/returned/i,/de\s*hire/i]]
 ];
 const T0=()=>today();
@@ -1800,7 +1800,7 @@ VIEW.close=()=>{
   (!l.length?'<div class="empty">Nothing loaded. Paste a close-out list above, or '+'<button class="btn" id="clsample2" style="margin-top:12px;display:block">Load a sample</button>'+
     '<div class="note" style="margin-top:9px">Four invented shipments, one of them closed properly and three not.</div></div>'
    :'<section class="card"><div class="lab">Where each shipment stands</div>'+
-    '<table style="margin-top:8px"><thead><tr><th>Ref</th><th>Discharged</th><th>Gated out</th><th>Final leg</th><th>Delivered</th><th>POD</th><th>Empty back</th><th class="num">Demurrage</th><th class="num">Detention</th><th>Standing</th></tr></thead><tbody>'+
+    '<table style="margin-top:8px"><thead><tr><th>Ref</th><th>Discharged</th><th>Gated out</th><th>Final leg</th><th>Delivered</th><th>Proof of delivery</th><th>Empty back</th><th class="num">Demurrage</th><th class="num">Detention</th><th>Standing</th></tr></thead><tbody>'+
     l.slice(0,SHOW).map((s,i)=>{
       const st=states[i],c=clocks[i];
       const d=(v,warn)=>v?esc(v):'<span class="badge '+(warn?'a':'n')+'">'+(warn?'open':'\u2014')+'</span>';
@@ -1817,7 +1817,7 @@ VIEW.close=()=>{
   '<section class="card"><div class="lab">What closes the chain</div>'+
   '<table style="margin-top:8px"><thead><tr><th>Mode</th><th>Closed when</th><th>The thing that is missed</th></tr></thead><tbody>'+
   '<tr><td><b>Ocean</b></td><td>Proof of delivery received and the empty returned.</td><td>Detention keeps running after delivery, and nobody is watching because the cargo arrived.</td></tr>'+
-  '<tr><td><b>Air</b></td><td>Proof of delivery received.</td><td>There is no empty to return, so an unsigned POD is the only thing left open, and an unsigned POD is not evidence of delivery.</td></tr>'+
+  '<tr><td><b>Air</b></td><td>Proof of delivery received.</td><td>There is no empty container to return, so the proof of delivery is the only thing left open, and a proof of delivery that nobody signed is not evidence of delivery.</td></tr>'+
   '</tbody></table>'+
   '<p class="note" style="margin-top:12px">Rule E-08 already says an unsigned proof of delivery is not evidence of delivery and that a trace runs to the last independent scan before any claim opens. Rule E-19 now covers the empty: find who holds it and the fastest route back, and confirm before letting detention run.</p></section>';
 };
@@ -2018,7 +2018,7 @@ const KPIS=[
   ['Booking data complete first time','records that arrived carrying every required field','bkClean','%'],
   ['Cargo out of premises on time','actual gate-out against the agreed window',null,null],
   ['Documents right first time','checks that agreed, of those that could be checked','docClean','%']]],
- ['carrier','2PL and 3PL','What the carrier or forwarder committed to. Measured on what they control, not on the market.',[
+ ['carrier','Carrier and forwarder','What the carrier or forwarder committed to. Measured on what they control, not on the market.',[
   ['Booking confirmation turnaround','average hours from request to confirmation','confirmHrs','h'],
   ['Allocation honoured','volume lifted against the space promised','allocHonoured','%'],
   ['Equipment released on time','empty available against the agreed date',null,null],
@@ -2142,7 +2142,7 @@ WIRE.spot=()=>{
 const ALF=[
  ['lane','Lane',[/\blane\b/i,/trade\s*lane/i,/route/i]],
  ['carrier','Carrier or forwarder',[/carrier/i,/forwarder/i,/\blsp\b/i,/vendor/i,/supplier/i]],
- ['party','2PL or 3PL',[/party/i,/\b2pl\b/i,/\b3pl\b/i,/\btype\b/i,/direct/i]],
+ ['party','Carrier or forwarder',[/party/i,/\b2pl\b/i,/\b3pl\b/i,/\btype\b/i,/direct/i]],
  ['alloc','Allocation promised',[/allocation/i,/\bmqc\b/i,/committed/i,/promised/i,/space/i]],
  ['plan','Customer plan',[/plan/i,/forecast/i,/nominated/i]],
  ['booked','Actually booked',[/booked/i,/actual/i,/shipped/i,/lifted/i]],
@@ -2204,7 +2204,7 @@ VIEW.alloc=()=>{
       const p=r.plan>0?Math.round((r.booked||0)/r.plan*100):null;
       const col=v=>v==null?'<span class="say">\u2013</span>':(v<85||v>105?'<b style="color:var(--amber)">'+v+'%</b>':'<b>'+v+'%</b>');
       return '<tr><td><b>'+esc(r.lane)+'</b></td><td>'+esc(r.carrier)+'</td>'+
-        '<td><span class="badge '+(is2(r.party)?'g':'n')+'">'+(is2(r.party)?'2PL direct':'3PL')+'</span></td>'+
+        '<td><span class="badge '+(is2(r.party)?'g':'n')+'">'+(is2(r.party)?'Carrier direct':'Via forwarder')+'</span></td>'+
         '<td class="num">'+(r.alloc>0?r.alloc:'<span class="say">none</span>')+'</td><td class="num">'+(r.plan||'\u2013')+'</td><td class="num">'+(r.booked||0)+'</td>'+
         '<td class="num">'+col(a)+'</td><td class="num">'+col(p)+'</td></tr>';}).join('')+
     '</tbody></table>'+moreNote(Math.min(SHOW,rows.length),(S.al.total||rows.length),'lanes')+''+
@@ -2363,10 +2363,11 @@ VIEW.docs=()=>{
   tiles([['Checks run',r?r.checks.length:0],['Discrepancies',fails],['Could not be checked',skipped]])+
   '<section class="card"><div class="lab">Paste or upload a commercial invoice and packing list</div>'+
   '<textarea id="dcin" placeholder="Invoice No,Booking Ref,Shipper,Consignee,POL,POD,Incoterm,Currency,Line,Description,HS Code,Qty,Unit Price,Amount,Cartons,Net Weight,Gross Weight,Invoice Total"></textarea>'+
+  '<p class="note" style="margin-top:9px">Column headings here follow the file a customer actually sends, so POL is the port of loading and POD is the port of discharge. On the Close-out screen the same three letters mean proof of delivery, which is why this tower writes that one out in full everywhere it appears.</p>'+
   '<div class="drop" id="dcdrop"><input type="file" id="dcfile" accept=".csv,.tsv,.txt,.xlsx" style="display:none">'+
   '<button class="btn sec" id="dcpick">Upload the document</button>'+
   '<span class="say">or drag a CSV, TSV or text file here. It is read in this browser and never uploaded.</span></div>'+
-  '<div class="chips"><button class="chip" id="dcsample">Load a sample CIPL</button></div>'+
+  '<div class="chips"><button class="chip" id="dcsample">Load a sample commercial invoice and packing list</button></div>'+
   '<div class="btnrow"><button class="btn" id="dcrun">Verify</button><button class="btn sec" id="dcclear">Clear</button><span class="err" id="dcsay"></span></div>'+
   '<div id="dcmap"></div></section>'+
   (r?'<section class="card"><div class="lab">What was checked</div>'+
@@ -2377,7 +2378,7 @@ VIEW.docs=()=>{
       '<p class="note" style="margin-top:12px">A discrepancy is not a report. It goes into the queue as an event, where rule E-04 says to correct it at source and confirm with the broker before submission.</p>'
      :'<p class="note" style="margin-top:12px">Nothing to raise. A document that agrees with itself and with the booking is cleared for submission, and that clearance is the record.</p>')+
     '</section>'
-   :'<div class="empty">Nothing verified yet. Paste a document above, or '+'<button class="btn" id="dcsample2" style="margin-top:12px;display:block">Load a sample CIPL</button>'+
+   :'<div class="empty">Nothing verified yet. Paste a document above, or '+'<button class="btn" id="dcsample2" style="margin-top:12px;display:block">Load a sample commercial invoice and packing list</button>'+
     '<div class="note" style="margin-top:9px">The sample is an invented three-line invoice against shipment SG-OC-44990. Read the Booking sample first and the cross-checks have something to compare.</div></div>')+
   '<section class="card"><div class="lab">What this does not do</div>'+
   '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">It reads a table, not a scanned PDF. Extraction from an unseen layout is the part that needs a model, and a model reads \u2014 it never judges. Compliance against a destination\u2019s own requirements, and against a letter of credit, needs a rule set per country and is not here yet. What is here is arithmetic and cross-reference, which is where the discrepancies actually are, and which can be shown line by line.</p></section>';
@@ -2457,6 +2458,7 @@ VIEW.booking=()=>{
   tiles([['Bookings',l.length],['Held as drafts',drafts],['Arrived unmapped',unmapped===null?'\u2013':unmapped+'%']])+
   '<section class="card"><div class="lab">Paste or upload a booking file</div>'+
   '<textarea id="bkin" placeholder="Booking Ref,Shipper,Consignee,POL,POD,Mode,Cargo Ready Date,Incoterm&#10;SG-OC-44990,Acme Components,Northfield Assembly,Singapore,Rotterdam,Sea,2027-01-18,FCA"></textarea>'+
+  '<p class="note" style="margin-top:9px">Column headings here follow the file a customer actually sends, so POL is the port of loading and POD is the port of discharge. On the Close-out screen the same three letters mean proof of delivery, which is why this tower writes that one out in full everywhere it appears.</p>'+
   '<div class="drop" id="bkdrop">'+
   '<input type="file" id="bkfile" accept=".csv,.tsv,.txt,.xlsx" style="display:none">'+
   '<button class="btn sec" id="bkpick">Upload booking file</button>'+
@@ -2838,7 +2840,7 @@ VIEW.board=()=>{
   bar('Invoice lines in dispute',invDisp,Math.max(1,clExp,invDisp),'var(--amber)')+
   '<p class="note" style="margin-top:12px">Both of these are recoverable and both are invisible in a freight rate. They are the part of the cost base a control tower actually moves.</p></section>'+
   '<section class="card"><div class="lab">Against the Gartner Supply Chain Top 25</div>'+
-  '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">The 2026 composite is: peer opinion 25%, Gartner expert opinion 25%, change in ROPA 10%, change in gross margin 5%, revenue growth 5%, inventory as a percentage of revenue 10%, and ESG 20%. Schneider Electric has held first place for four consecutive years, scoring 7.05, against 5.18 for eighth.</p>'+
+  '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">The 2026 composite is: peer opinion 25%, Gartner expert opinion 25%, change in return on physical assets 10%, change in gross margin 5%, revenue growth 5%, inventory as a percentage of revenue 10%, and ESG 20%. Schneider Electric has held first place for four consecutive years, scoring 7.05, against 5.18 for eighth.</p>'+
   '<table style="margin-top:12px"><thead><tr><th>Component</th><th class="num">Weight</th><th>Can a control tower move it?</th></tr></thead><tbody>'+
   '<tr><td>Peer opinion</td><td class="num">25%</td><td><span class="badge n">Not directly</span> <span class="say">reputation among supply chain executives</span></td></tr>'+
   '<tr><td>Gartner expert opinion</td><td class="num">25%</td><td><span class="badge n">Not directly</span> <span class="say">analyst judgement</span></td></tr>'+
