@@ -566,6 +566,7 @@ function bookCost(ref,cause,party,amount,recoverable){
 }
 const SCREENS=[
  {k:'command',n:'Live',pill:null},
+ {k:'brief',n:'Brief',pill:null},
  {k:'intake',n:'Intake',pill:null},
  {k:'board',n:'Board',pill:null},
  {k:'review',n:'Review',pill:null},
@@ -590,7 +591,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, flow:0, intake:0, board:0, review:0, actions:(S.act&&S.act.manual?S.act.manual.filter(m=>!m.done).length:0)+S.gaps.open, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, brief:0, chain:0, flow:0, intake:0, board:0, review:0, actions:(S.act&&S.act.manual?S.act.manual.filter(m=>!m.done).length:0)+S.gaps.open, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -1082,6 +1083,143 @@ WIRE.wall=()=>{
   },20000);
   window.__wall={t:t,r:r};
   const x=$('wexit');if(x)x.onclick=()=>{location.hash='#command';};
+};
+/* ---------- THE BRIEF ---------- */
+function briefFacts(){
+  const cov=coverage(),rules=allRules(),q=S.queue||[];
+  const nocover=q.filter(x=>!x.done&&!x.ref).length;
+  const held=q.filter(x=>!x.done&&x.ref).length;
+  const worked=q.filter(x=>x.done).length;
+  const ddExp=(S.dd||[]).reduce((a,r)=>a+r.exp,0);
+  const clExp=(S.cl.rows||[]).reduce((a,s)=>{const k=clClocks(s,S.cl.cfg);return a+k.demCost+k.detCost;},0);
+  const invRes=(S.inv.lines||[]).length?invVerify(S.inv.lines,S.inv.cfg):[];
+  const invDisp=invRes.length?invTotals(invRes).disp:0;
+  const invBad=invRes.filter(r=>r.flags.length).length;
+  const floatOut=(S.inv.paid||[]).filter(p=>!p.back).reduce((a,p)=>a+p.amt,0);
+  const trMiss=(S.tr.rows||[]).filter(s=>trState(s).k==='miss').length;
+  const notClosed=(S.cl.rows||[]).filter(s=>!clState(s).closed).length;
+  const bkDraft=(S.bk.list||[]).filter(b=>b.missing.length).length;
+  const spOpen=(S.sp.reqs||[]).filter(r=>r.awarded==null).length;
+  const acts=actDerived().concat((S.act.manual||[]).filter(m=>!m.done).map(m=>({src:'Added by hand',ref:m.ref||'\u2014',what:m.what,why:m.why||'',sev:m.sev||'med'})));
+  const high=acts.filter(a=>a.sev==='high'),med=acts.filter(a=>a.sev!=='high');
+  const snaps=S.rev.snaps||[],last=snaps[0]||null,now=kpiNum();
+  const moved=[];
+  if(last&&last.k)KPIS.forEach(g=>g[3].forEach(r=>{
+    if(!r[2])return;
+    const d=revDelta(r[2],now[r[2]],last.k[r[2]]);
+    if(d&&d.d!==0)moved.push({name:r[0],group:g[1],d:d.d,good:d.good,unit:r[3]||''});
+  }));
+  moved.sort((a,b)=>(a.good===false?-1:1)-(b.good===false?-1:1));
+  return {cov:cov,rules:rules,nocover:nocover,held:held,worked:worked,total:q.length,
+    ddExp:ddExp,clExp:clExp,invDisp:invDisp,invBad:invBad,floatOut:floatOut,
+    trMiss:trMiss,notClosed:notClosed,bkDraft:bkDraft,spOpen:spOpen,
+    high:high,med:med,moved:moved,last:last,atRisk:ddExp+clExp};
+}
+function briefText(){
+  const f=briefFacts(),L=[];
+  L.push('CONTROL TOWER BRIEF \u2014 '+wallDate());
+  L.push('');
+  /* the one sentence that decides whether the rest gets read */
+  if(f.nocover||f.trMiss){
+    L.push('HEADLINE: '+[f.nocover?f.nocover+' event'+(f.nocover===1?'':'s')+' no written rule covers':'',
+      f.trMiss?f.trMiss+' shipment'+(f.trMiss===1?'':'s')+' will miss the date the customer requires':'']
+      .filter(Boolean).join(', and ')+'.');
+  } else if(f.high.length){
+    L.push('HEADLINE: '+f.high.length+' matter'+(f.high.length===1?'':'s')+' needs a decision today. Nothing is uncovered by a rule.');
+  } else if(f.total){
+    L.push('HEADLINE: Nothing is waiting on a decision.');
+  } else {
+    L.push('HEADLINE: No day has been loaded, so this brief reports nothing. It is not a clean day.');
+  }
+  L.push('');
+  L.push('WHERE THE ACCOUNT STANDS');
+  L.push('  Events in the record        '+f.total.toLocaleString('en-US'));
+  L.push('  Worked                     '+f.worked.toLocaleString('en-US'));
+  L.push('  Waiting on a decision      '+f.held.toLocaleString('en-US'));
+  L.push('  No written rule covers     '+f.nocover.toLocaleString('en-US'));
+  L.push('  Rule coverage              '+(f.cov.pct===null?'not measured, no events checked':f.cov.pct+'% of '+f.cov.seen.toLocaleString('en-US')+' events checked against '+f.rules.length+' rules'));
+  L.push('');
+  if(f.atRisk||f.invDisp||f.floatOut){
+    L.push('MONEY');
+    if(f.atRisk)L.push('  Demurrage and detention still running   '+money(f.atRisk));
+    if(f.invDisp)L.push('  Freight invoice value held, not paid    '+money(f.invDisp)+' across '+f.invBad+' line'+(f.invBad===1?'':'s'));
+    if(f.floatOut)L.push('  Paid on the customer\'s behalf, not yet recovered  '+money(f.floatOut));
+    L.push('');
+  }
+  if(f.high.length){
+    L.push('NEEDS A DECISION TODAY');
+    f.high.slice(0,12).forEach(a=>{L.push('  \u2022 ['+a.src+'] '+a.ref+' \u2014 '+a.what);if(a.why)L.push('      '+a.why);});
+    if(f.high.length>12)L.push('  \u2022 and '+(f.high.length-12).toLocaleString('en-US')+' more, on the Actions screen.');
+    L.push('');
+  }
+  if(f.med.length){
+    L.push('CAN WAIT, BUT NOT LONG ('+f.med.length.toLocaleString('en-US')+')');
+    f.med.slice(0,6).forEach(a=>L.push('  \u2022 ['+a.src+'] '+a.ref+' \u2014 '+a.what));
+    if(f.med.length>6)L.push('  \u2022 and '+(f.med.length-6).toLocaleString('en-US')+' more.');
+    L.push('');
+  }
+  if(f.moved.length){
+    L.push('WHAT MOVED SINCE '+(f.last.label||f.last.on).toUpperCase());
+    f.moved.slice(0,10).forEach(m=>{
+      const dir=m.d>0?'up':'down';
+      L.push('  '+(m.good===false?'WORSE':m.good===true?'better':'moved')+'  '+m.name+' ('+m.group+') '+dir+' '+fmtN(Math.abs(m.d))+(m.unit?' '+m.unit:''));
+    });
+    L.push('');
+  } else if(!f.last){
+    L.push('WHAT MOVED: no period has been closed yet, so there is nothing to compare against.');
+    L.push('');
+  }
+  L.push('WHAT THIS BRIEF CANNOT SEE');
+  const blind=[];
+  if(!f.total)blind.push('no events have been loaded');
+  if(!(S.tr.rows||[]).length)blind.push('no main leg data, so nothing is being watched in transit');
+  if(!(S.cl.rows||[]).length)blind.push('no close-out data, so no detention clock is running');
+  if(!(S.inv.lines||[]).length)blind.push('no freight invoices, so nothing has been audited');
+  if(!(S.al.rows||[]).length)blind.push('no allocation data, so adherence is not measured');
+  if(!S.rev.snaps.length)blind.push('no closed period, so no trend exists');
+  if(blind.length)blind.forEach(b=>L.push('  \u2022 '+b));
+  else L.push('  \u2022 Every screen has a source loaded. Figures are still only as good as the files behind them.');
+  L.push('');
+  L.push('Produced by the control tower from the files loaded into it. Nothing here is estimated.');
+  return L.join('\n');
+}
+VIEW.brief=()=>{
+  const f=briefFacts(),txt=briefText();
+  const tone=f.nocover||f.trMiss?'dn':f.high.length?'wa':'up';
+  return head('What to say this morning','Brief','One page, composed from what the tower holds. Copy it into an email or read it out. Nothing in it is estimated.',
+    '<div class="chips" style="align-self:flex-start"><button class="chip" id="brcopy">Copy the brief</button><button class="chip" id="brdl">Download it</button></div>')+
+  bigNums([
+    [String(f.high.length),'Needs a decision today',f.high.length?'Listed below, worst first':'Nothing is waiting',tone],
+    [f.cov.pct===null?'\u2013':f.cov.pct+'%','Rule coverage',f.cov.seen?f.cov.seen.toLocaleString('en-US')+' events checked':'no events checked yet',''],
+    [money(f.atRisk).replace('USD ',''),'Demurrage and detention at risk','United States dollars, still running',f.atRisk?'wa':'up'],
+    [String(f.moved.filter(m=>m.good===false).length),'Measures that got worse',f.last?'Against '+(f.last.label||f.last.on):'No period closed yet',f.moved.filter(m=>m.good===false).length?'dn':'']
+  ])+
+  '<section class="card"><div class="lab">The brief as it would be sent</div>'+
+   '<pre class="out" id="brtext" style="max-height:none;margin-top:11px">'+esc(txt)+'</pre>'+
+   '<p class="note" style="margin-top:11px">This is plain text on purpose. It survives being pasted into an email, a chat message, or a printed pack without carrying any formatting that changes what it says.</p></section>'+
+  (f.moved.length?'<section class="card"><div class="lab">What moved, worst first</div>'+
+    barsH(f.moved.slice(0,8).map(m=>[m.name+' ('+m.group+')',Math.abs(m.d),m.good===false?'var(--red)':m.good===true?'var(--green)':'var(--blue)',(m.d>0?'+':'\u2212')+fmtN(Math.abs(m.d))+(m.unit?' '+m.unit:'')]),{})+
+    '<p class="note" style="margin-top:11px">Length is the size of the move, not whether it is good. Colour carries that, because a number going up is good on some measures and bad on others.</p></section>':'')+
+  '<section class="card"><div class="lab">Why this is not yet automatic</div>'+
+   '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">This brief is composed in your browser, from files you loaded in your browser. Nothing has been sent anywhere, and nothing can be, because a web page cannot wake up at seven in the morning and write to you. Making it arrive on its own needs a scheduled job that collects the files, runs the rules and sends the result \u2014 which is a different thing to build, and the honest next step rather than a setting to switch on here.</p></section>';
+};
+WIRE.brief=()=>{
+  const b=$('brcopy');
+  if(b)b.onclick=async()=>{
+    try{await navigator.clipboard.writeText(briefText());b.textContent='Copied';}
+    catch(e){
+      const r=document.createRange();r.selectNodeContents($('brtext'));
+      const s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Selected \u2014 press copy';
+    }
+    setTimeout(()=>{b.textContent='Copy the brief';},2200);
+  };
+  const d=$('brdl');
+  if(d)d.onclick=()=>{
+    const blob=new Blob([briefText()],{type:'text/plain'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download='control-tower-brief-'+today()+'.txt';a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  };
 };
 
 
