@@ -1145,8 +1145,8 @@ VIEW.spot=()=>{
      '<p class="say" style="margin-top:6px">Cargo ready '+esc(r.ready||'\u2014')+', needed by '+esc(r.need||'\u2014')+'. Raised '+esc(r.at)+'.'+
      (con?' <b style="color:var(--amber)">This lane has a contracted allocation with '+esc(con.carrier)+'.</b>':'')+'</p>'+
      (r.q.length?'<table style="margin-top:10px"><thead><tr><th>Provider</th><th class="num">Rate</th><th class="num">Transit</th><th>Valid to</th><th>Space</th><th></th></tr></thead><tbody>'+
-       r.q.map((x,j)=>'<tr><td><b>'+esc(x.who)+'</b></td><td class="num">'+(x.rate==null?'\u2014':money(x.rate))+(b.cheap&&b.cheap===x?' <span class="badge g">lowest</span>':'')+'</td>'+
-         '<td class="num">'+(x.days==null?'\u2014':x.days+'d')+(b.fast&&b.fast===x?' <span class="badge b">fastest</span>':'')+'</td>'+
+       r.q.map((x,j)=>'<tr><td><b>'+esc(x.who)+'</b></td><td class="num">'+(x.rate==null?'\u2014':money(x.rate))+(r.q.length>1&&b.cheap===x?' <span class="badge g">lowest</span>':'')+'</td>'+
+         '<td class="num">'+(x.days==null?'\u2014':x.days+'d')+(r.q.length>1&&b.fast===x?' <span class="badge b">fastest</span>':'')+'</td>'+
          '<td>'+esc(x.valid||'\u2014')+'</td><td>'+(x.space?'<span class="badge g">confirmed</span>':'<span class="badge n">not confirmed</span>')+'</td>'+
          '<td>'+(r.awarded?(r.awarded===j?'<span class="badge g">Awarded</span>':''):'<button class="btn sec" data-aw="'+i+'_'+j+'">Award</button>')+'</td></tr>').join('')+
        '</tbody></table>':'<p class="say" style="margin-top:10px">No quotes in yet.</p>')+
