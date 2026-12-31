@@ -1950,7 +1950,7 @@ VIEW.alloc=()=>{
     '<div class="note" style="margin-top:9px">Six invented lanes across four carriers, two of them forwarders.</div></div>'
    :'<section class="card"><div class="lab">Lane by lane</div>'+
     '<table style="margin-top:8px"><thead><tr><th>Lane</th><th>Carrier</th><th>Buying</th><th class="num">Promised</th><th class="num">Planned</th><th class="num">Booked</th><th class="num">Against allocation</th><th class="num">Against plan</th></tr></thead><tbody>'+
-    rows.map(r=>{
+    rows.slice(0,SHOW).map(r=>{
       const a=r.alloc>0?Math.round((r.booked||0)/r.alloc*100):null;
       const p=r.plan>0?Math.round((r.booked||0)/r.plan*100):null;
       const col=v=>v==null?'<span class="say">\u2013</span>':(v<85||v>105?'<b style="color:var(--amber)">'+v+'%</b>':'<b>'+v+'%</b>');
@@ -1958,7 +1958,7 @@ VIEW.alloc=()=>{
         '<td><span class="badge '+(is2(r.party)?'g':'n')+'">'+(is2(r.party)?'2PL direct':'3PL')+'</span></td>'+
         '<td class="num">'+(r.alloc>0?r.alloc:'<span class="say">none</span>')+'</td><td class="num">'+(r.plan||'\u2013')+'</td><td class="num">'+(r.booked||0)+'</td>'+
         '<td class="num">'+col(a)+'</td><td class="num">'+col(p)+'</td></tr>';}).join('')+
-    '</tbody></table>'+
+    '</tbody></table>'+moreNote(Math.min(SHOW,rows.length),(S.al.total||rows.length),'lanes')+''+
     '<p class="note" style="margin-top:12px">Adherence runs both ways. A carrier that promised space and did not hold it is one finding. A customer that booked well under its own plan is the other, and it is the one that loses the rate at renewal. Neither has an owner until someone writes down who is accountable for the number.</p></section>'+
     (st.shiftRows.length?'<section class="card"><div class="lab">Direct against forwarder, on the same lane</div>'+
       '<table style="margin-top:8px"><thead><tr><th>Lane</th><th>Bought through</th><th>Direct alternative</th><th class="num">Per unit</th><th class="num">Volume</th><th class="num">On the table</th></tr></thead><tbody>'+
@@ -2000,6 +2000,7 @@ function alRun(src){
     rate:num(g(r,'rate')),hrs:num(g(r,'hrs'))})).filter(r=>r.lane);
   if(!rows.length){sayTo('alsay','No lanes read from that file.');return;}
   keepNote('allocation',Math.min(rows.length,KEEP),rows.length);
+  S.al.total=rows.length;
   S.al.rows=rows.slice(0,KEEP);save();render();
 }
 
