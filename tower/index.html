@@ -1733,6 +1733,36 @@ function fileSince(){
   const s=Math.round((Date.now()-fileWrote)/1000);
   return s<60?'written '+s+' seconds ago':'written '+Math.round(s/60)+' minutes ago';
 }
+/* ---- the phone feed ----
+   eight numbers, no shipment data. a figure is not a commercial record, so
+   this can sit in a private iCloud folder and be read by a home screen
+   widget without any of the customer's data leaving the machine. */
+function widgetFeed(){
+  const f=briefFacts(),cov=coverage(),o=shipOverview();
+  return {
+    v:1, account:wsName(), asOf:new Date().toISOString(),
+    headline: f.nocover||f.trMiss
+      ? [f.nocover?f.nocover+' uncovered':'' ,f.trMiss?f.trMiss+' will miss the date':''].filter(Boolean).join(' · ')
+      : (f.high.length? f.high.length+' need a decision' : 'Nothing waiting'),
+    tiles:[
+      {k:'Need a decision', v:String(f.high.length), tone:f.high.length?'warn':'good'},
+      {k:'No rule covers',  v:String(f.nocover),     tone:f.nocover?'bad':'good'},
+      {k:'Coverage',        v:(cov.pct==null?'–':cov.pct+'%'), tone:'flat'},
+      {k:'At risk',         v:money(f.atRisk).replace('USD ','$'), tone:f.atRisk?'warn':'good'},
+      {k:'Miss the date',   v:String(f.trMiss),      tone:f.trMiss?'bad':'good'},
+      {k:'Not closed',      v:String(f.notClosed),   tone:f.notClosed?'warn':'good'},
+      {k:'Shipments',       v:String(o?o.tr:0),      tone:'flat'},
+      {k:'Rules in force',  v:String(allRules().length), tone:'flat'}
+    ],
+    needs: f.high.slice(0,4).map(a=>({src:a.src, what:String(a.what).slice(0,70)}))
+  };
+}
+function widgetDownload(){
+  const blob=new Blob([JSON.stringify(widgetFeed(),null,1)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='tower-widget.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
 VIEW.workspace=()=>{
   const bytes=towerBytes(),pct=Math.min(100,Math.round(bytes/5242880*100));
   return head('Where this tower lives','Workspace',
@@ -1779,6 +1809,11 @@ VIEW.workspace=()=>{
    '<p class="say" style="margin-top:9px;line-height:1.7;max-width:52em">A ruleset file carries only the rules, so it can be moved between accounts, restored after a mistake, or handed to a customer and taken back changed. The rules this build ships with are never overwritten \u2014 an imported wording sits on top of them and can still be reverted.</p>'+
    jsonZone('rsin','a ruleset file')+
    '<div class="say" id="rsinsay" style="margin-top:9px"></div></section>'+
+  '<section class="card"><div class="lab">A figure feed for a phone widget</div>'+
+   '<p class="say" style="margin-top:9px;line-height:1.7;max-width:52em">Eight numbers and nothing else \u2014 no shipment references, no customers, no rates. A figure is not a commercial record, so this file can sit in a private folder on your phone and be drawn on the home screen by the free Scriptable app, without a server and without any customer data leaving your machine.</p>'+
+   '<pre class="out" style="margin-top:11px;max-height:190px">'+esc(JSON.stringify(widgetFeed(),null,1).slice(0,900))+'</pre>'+
+   '<div class="btnrow"><button class="btn" id="wgdl">Download the feed</button><span class="say" id="wgsay"></span></div>'+
+   '<p class="note" style="margin-top:10px">Save it into the Scriptable folder in iCloud Drive and the widget reads it from the phone itself. Re-export whenever you want the numbers refreshed; nothing refreshes on its own, for the same reason nothing else here does.</p></section>'+
   '<section class="card"><div class="lab">Who is making the changes</div>'+
    '<label style="margin-top:9px;display:block">Name recorded against rule changes</label>'+
    '<input id="wswho" value="'+esc(S.who||'')+'" placeholder="A person, not a department">'+
@@ -1819,6 +1854,8 @@ WIRE.workspace=()=>{
     WS.list=WS.list.filter(x=>x.slug!==w.slug);
     if(!WS.list.length)WS.list=[{slug:'default',name:'First account',created:today()}];
     wsSave();render();});
+  const wg=$('wgdl');
+  if(wg)wg.onclick=()=>{widgetDownload();sayTo('wgsay','Saved. Put it in iCloud Drive / Scriptable.');};
   const ws=$('wswhosave');
   if(ws)ws.onclick=()=>{S.who=$('wswho').value.trim();save();sayTo('wssay','');render();};
   wireJson('wsin',t=>{
