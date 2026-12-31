@@ -661,6 +661,7 @@ function histSeries(key){
 const save=()=>{
   try{histTick();}catch(e){}
   try{fileQueueWrite();}catch(e){}
+  try{wgQueueWrite();}catch(e){}
   try{localStorage.setItem(LS,JSON.stringify(S));saveState='ok';return;}catch(e){}
   try{localStorage.setItem(LS,JSON.stringify(boundedState()));saveState='partial';return;}catch(e){}
   saveState='failed';
@@ -845,7 +846,7 @@ function saveBanner(){
 }
 function render(){applyTheme();nav();saveBanner();const f=VIEW[route()];$('main').innerHTML=f?f():'';labelsAsHeadings();foldFeeds();if(WIRE[route()])WIRE[route()]();stamp();window.scrollTo({top:0,behavior:'instant'});}
 addEventListener('hashchange',render);
-addEventListener('DOMContentLoaded',()=>{fileRestore().then(()=>{if(route()==='workspace')render();});dirRestore().then(()=>{if(route()==='intake'){render();if(dirState==='connected')dirScan().then(n=>{if(n)render();});}});const b=document.getElementById('themebtn');if(b)b.onclick=()=>{S.lite=!S.lite;save();applyTheme();b.textContent=S.lite?'Switch to the operations wall':'Switch to daylight';render();};});
+addEventListener('DOMContentLoaded',()=>{fileRestore().then(()=>{if(route()==='workspace')render();});wgRestore().then(()=>{if(route()==='workspace')render();});dirRestore().then(()=>{if(route()==='intake'){render();if(dirState==='connected')dirScan().then(n=>{if(n)render();});}});const b=document.getElementById('themebtn');if(b)b.onclick=()=>{S.lite=!S.lite;save();applyTheme();b.textContent=S.lite?'Switch to the operations wall':'Switch to daylight';render();};});
 /* every card is titled by a styled div, which reads as nothing to a screen
    reader. the look is already right, so the semantics are added rather than
    the markup rewritten. */
@@ -1757,6 +1758,54 @@ function widgetFeed(){
     needs: f.high.slice(0,4).map(a=>({src:a.src, what:String(a.what).slice(0,70)}))
   };
 }
+/* ---- the phone feed, written where the phone can see it ----
+   iCloud Drive is an ordinary folder on a Mac, so the tower can write the
+   eight numbers straight into it and let Apple carry them to the handset.
+   no server, no hosting, no public link. */
+let wgHandle=null,wgState='off',wgErr='',wgWrote=0,wgTimer=null;
+const wgKey=()=>'widget:'+WS.active;
+function wgRemember(x){return idbDo('readwrite',s=>s.put(x,wgKey()));}
+function wgRecall(){return idbDo('readonly',s=>s.get(wgKey()));}
+function wgForget(){return idbDo('readwrite',s=>s.delete(wgKey()));}
+async function wgAttach(){
+  if(!fileAble())throw new Error('This browser cannot write to a file you choose. Chrome, Edge and Opera can.');
+  const hdl=await window.showSaveFilePicker({suggestedName:'tower-widget.json',
+    types:[{description:'Phone feed',accept:{'application/json':['.json']}}]});
+  wgHandle=hdl;wgState='connected';wgErr='';
+  await wgRemember(hdl);
+  await wgWriteNow();
+}
+async function wgRestore(){
+  if(!fileAble())return;
+  try{const hdl=await wgRecall();if(!hdl)return;
+    wgHandle=hdl;
+    const p=await hdl.queryPermission({mode:'readwrite'});
+    wgState=p==='granted'?'connected':'locked';
+  }catch(e){wgState='off';wgErr=e.message||'';}
+}
+async function wgGrant(){
+  if(!wgHandle)return;
+  const p=await wgHandle.requestPermission({mode:'readwrite'});
+  wgState=p==='granted'?'connected':'locked';
+  if(wgState==='connected')await wgWriteNow();
+}
+async function wgDetach(){wgHandle=null;wgState='off';wgErr='';try{await wgForget();}catch(e){}}
+async function wgWriteNow(){
+  if(!wgHandle||wgState!=='connected')return;
+  try{const w=await wgHandle.createWritable();
+    await w.write(JSON.stringify(widgetFeed(),null,1));await w.close();
+    wgWrote=Date.now();wgErr='';
+  }catch(e){wgState='locked';wgErr=e.message||'The feed could not be written.';}
+}
+function wgQueueWrite(){
+  if(wgState!=='connected'||wgTimer)return;
+  wgTimer=setTimeout(()=>{wgTimer=null;wgWriteNow();},3000);
+}
+function wgSince(){
+  if(!wgWrote)return 'not written yet in this session';
+  const s=Math.round((Date.now()-wgWrote)/1000);
+  return s<60?'written '+s+' seconds ago':'written '+Math.round(s/60)+' minutes ago';
+}
 function widgetDownload(){
   const blob=new Blob([JSON.stringify(widgetFeed(),null,1)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
@@ -1809,11 +1858,23 @@ VIEW.workspace=()=>{
    '<p class="say" style="margin-top:9px;line-height:1.7;max-width:52em">A ruleset file carries only the rules, so it can be moved between accounts, restored after a mistake, or handed to a customer and taken back changed. The rules this build ships with are never overwritten \u2014 an imported wording sits on top of them and can still be reverted.</p>'+
    jsonZone('rsin','a ruleset file')+
    '<div class="say" id="rsinsay" style="margin-top:9px"></div></section>'+
-  '<section class="card"><div class="lab">A figure feed for a phone widget</div>'+
-   '<p class="say" style="margin-top:9px;line-height:1.7;max-width:52em">Eight numbers and nothing else \u2014 no shipment references, no customers, no rates. A figure is not a commercial record, so this file can sit in a private folder on your phone and be drawn on the home screen by the free Scriptable app, without a server and without any customer data leaving your machine.</p>'+
-   '<pre class="out" style="margin-top:11px;max-height:190px">'+esc(JSON.stringify(widgetFeed(),null,1).slice(0,900))+'</pre>'+
-   '<div class="btnrow"><button class="btn" id="wgdl">Download the feed</button><span class="say" id="wgsay"></span></div>'+
-   '<p class="note" style="margin-top:10px">Save it into the Scriptable folder in iCloud Drive and the widget reads it from the phone itself. Re-export whenever you want the numbers refreshed; nothing refreshes on its own, for the same reason nothing else here does.</p></section>'+
+  '<section class="card"><div class="lab">The feed your phone widget reads</div>'+
+   '<p class="say" style="margin-top:9px;line-height:1.7;max-width:52em">Eight numbers and nothing else \u2014 no shipment references, no customers, no rates, no lanes. Point this at <b>iCloud Drive \u2192 Scriptable</b> and the tower writes the figures there as you work. Apple carries the file to your phone and the widget reads it from the handset. There is no server, no hosting and no public link anywhere in that chain.</p>'+
+   '<div class="box" style="margin-top:12px"><div class="lab">'+
+    (wgState==='connected'?'Writing the feed':wgState==='locked'?'Needs permission again':'Not connected')+'</div>'+
+    '<p class="say" style="margin-top:6px">'+
+    (wgState==='connected'?esc(wgSince())+'. It updates a few seconds after the numbers change.'
+     :wgState==='locked'?esc(wgErr||'A browser forgets file permission when the tab closes. One click restores it.')
+     :'Save the file as <b>tower-widget.json</b> inside iCloud Drive \u2192 Scriptable. On a Mac that folder is in Finder under iCloud Drive.')+'</p>'+
+    '<div class="btnrow">'+
+    (wgState==='connected'?'<button class="btn" id="wgnow">Write it now</button><button class="btn sec" id="wgoff">Stop writing</button>'
+     :wgState==='locked'?'<button class="btn" id="wggrant">Give permission again</button><button class="btn sec" id="wgoff">Forget it</button>'
+     :'<button class="btn" id="wgpick">Choose where to write it</button>')+
+    '<button class="btn sec" id="wgcopy">Copy the feed instead</button>'+
+    '<button class="btn sec" id="wgdl">Download it</button>'+
+    '<span class="say" id="wgsay"></span></div></div>'+
+   '<pre class="out" style="margin-top:11px;max-height:170px">'+esc(JSON.stringify(widgetFeed(),null,1).slice(0,800))+'</pre>'+
+   '<p class="note" style="margin-top:10px">No Mac, or iCloud Drive not set up as a folder? Press <b>Copy the feed</b> and paste it into the INLINE constant at the top of the widget script. That works immediately and needs no files at all, but you have to paste again to refresh.</p></section>'+
   '<section class="card"><div class="lab">Who is making the changes</div>'+
    '<label style="margin-top:9px;display:block">Name recorded against rule changes</label>'+
    '<input id="wswho" value="'+esc(S.who||'')+'" placeholder="A person, not a department">'+
@@ -1854,8 +1915,22 @@ WIRE.workspace=()=>{
     WS.list=WS.list.filter(x=>x.slug!==w.slug);
     if(!WS.list.length)WS.list=[{slug:'default',name:'First account',created:today()}];
     wsSave();render();});
+  const wgp=$('wgpick');
+  if(wgp)wgp.onclick=()=>{wgAttach().then(render).catch(x=>sayTo('wgsay',x.message||'That location could not be used.'));};
+  const wgg=$('wggrant');
+  if(wgg)wgg.onclick=()=>{wgGrant().then(render).catch(x=>sayTo('wgsay',x.message||'Permission was not given.'));};
+  const wgn=$('wgnow');
+  if(wgn)wgn.onclick=()=>{wgWriteNow().then(render).catch(()=>render());};
+  const wgo=$('wgoff');
+  if(wgo)wgo.onclick=()=>{wgDetach().then(render);};
+  const wgc=$('wgcopy');
+  if(wgc)wgc.onclick=async()=>{
+    const t=JSON.stringify(widgetFeed(),null,1);
+    try{await navigator.clipboard.writeText(t);sayTo('wgsay','Copied. Paste it into INLINE in the widget script.');}
+    catch(x){sayTo('wgsay','Could not reach the clipboard. Use Download instead.');}
+  };
   const wg=$('wgdl');
-  if(wg)wg.onclick=()=>{widgetDownload();sayTo('wgsay','Saved. Put it in iCloud Drive / Scriptable.');};
+  if(wg)wg.onclick=()=>{widgetDownload();sayTo('wgsay','Saved to your downloads.');};
   const ws=$('wswhosave');
   if(ws)ws.onclick=()=>{S.who=$('wswho').value.trim();save();sayTo('wssay','');render();};
   wireJson('wsin',t=>{
