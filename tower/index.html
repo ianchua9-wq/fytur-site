@@ -803,98 +803,6 @@ function bigNums(cards){
     '<div class="bn'+(c[3]?' '+c[3]:'')+'"><div class="n">'+esc(String(c[0]))+'</div><div class="d">'+esc(c[1])+'</div>'+
     (c[2]?'<div class="s">'+esc(c[2])+'</div>':'')+'</div>').join('')+'</div>';
 }
-/* ---------- OPERATIONS WALL ---------- */
-function clockStr(){const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');}
-function wallDate(){return new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});}
-VIEW.wall=()=>{
-  const c=counts(),cov=coverage(),rules=allRules();
-  const q=S.queue,tot=q.length;
-  const worked=q.filter(x=>x.done).length;
-  const held=q.filter(x=>!x.done&&x.ref).length;
-  const nocover=q.filter(x=>!x.done&&!x.ref).length;
-  const exposure=S.dd.reduce((a,r)=>a+r.exp,0);
-  const clExp=(S.cl.rows||[]).reduce((a,s)=>{const k=clClocks(s,S.cl.cfg);return a+k.demCost+k.detCost;},0);
-  const invRes=(S.inv.lines||[]).length?invVerify(S.inv.lines,S.inv.cfg):[];
-  const invBad=invRes.filter(r=>r.flags.length).length;
-  const trMiss=(S.tr.rows||[]).filter(s=>trState(s).k==='miss').length;
-  const notClosed=(S.cl.rows||[]).filter(s=>!clState(s).closed).length;
-  const hits={};q.forEach(x=>{if(x.ref)hits[x.ref]=(hits[x.ref]||0)+1;});
-  const fired=rules.filter(r=>hits[r.ref]).length;
-
-  /* what needs a person, worst first */
-  const need=[];
-  if(nocover)need.push(['var(--red)',nocover+' event'+(nocover===1?'':'s')+' no rule covers','Nothing was improvised. Each one is waiting for a written rule.']);
-  if(trMiss)need.push(['var(--red)',trMiss+' shipment'+(trMiss===1?'':'s')+' will miss the date the customer requires','Re-route options are costed and ready to send.']);
-  if(invBad)need.push(['var(--amber)',invBad+' freight invoice line'+(invBad===1?'':'s')+' failed the audit','Held, not paid.']);
-  if(notClosed)need.push(['var(--amber)',notClosed+' shipment'+(notClosed===1?'':'s')+' delivered but not closed','Detention charges run until the empty container is back.']);
-  if(c.gaps)need.push(['var(--amber)',c.gaps+' gap'+(c.gaps===1?'':'s')+' raised and still open','No rule covers these situations.']);
-  const bkDraft=(S.bk.list||[]).filter(b=>b.missing.length).length;
-  if(bkDraft)need.push(['var(--blue)',bkDraft+' booking'+(bkDraft===1?'':'s')+' held as a draft','A required field was missing. Nothing was assumed.']);
-  const spOpen=(S.sp.reqs||[]).filter(r=>r.awarded==null).length;
-  if(spOpen)need.push(['var(--blue)',spOpen+' spot quote request'+(spOpen===1?'':'s')+' open','No contracted rate exists on the lane.']);
-  if(held)need.push(['var(--blue)',held+' event'+(held===1?'':'s')+' waiting on a decision','A rule matched. Someone has to make the call.']);
-
-  /* demurrage exposure by shipment, biggest first */
-  const ddRows=S.dd.slice().filter(r=>r.exp>0).sort((a,b)=>b.exp-a.exp).slice(0,7)
-    .map(r=>[r.ref+'  ('+(r.leg||'destination')+')',r.exp,r.exp>0?'var(--red)':'var(--green)',money(r.exp)]);
-
-  /* rules fired, busiest first */
-  const fireRows=rules.filter(r=>hits[r.ref]).sort((a,b)=>hits[b.ref]-hits[a.ref]).slice(0,10)
-    .map(r=>[r.ref,hits[r.ref],'var(--blue)']);
-
-  /* trend from closed periods */
-  const snaps=(S.rev.snaps||[]).slice().reverse();
-  const trendKey=['otp','cover','adh'].filter(k=>snaps.some(s=>s.k&&s.k[k]!=null))[0];
-  const trend=trendKey?[{name:trendKey,colour:'var(--green)',points:snaps.map(s=>s.k[trendKey])}]:[];
-
-  return '<div class="wall">'+
-  '<div class="wbar"><div class="wmark">Fytur</div>'+
-   '<div class="wsub">Control tower &nbsp;\u00b7&nbsp; '+rules.length+' rules in force &nbsp;\u00b7&nbsp; '+
-     (saveState==='ok'?'state saved':saveState==='partial'?'state saved in part':'state not saving')+'</div>'+
-   '<div><div class="wclock" id="wclock">'+clockStr()+'</div><div class="wdate">'+esc(wallDate())+'</div></div>'+
-   '<button class="wbtn" id="wexit">Leave the wall</button></div>'+
-
-  '<div class="wrow">'+
-   '<div class="wkpi'+(nocover?' dn':'')+'"><div class="n">'+nocover+'</div><div class="d">No rule covers</div><div class="s">Out of '+tot+' events in the record</div></div>'+
-   '<div class="wkpi"><div class="n">'+(cov.pct===null?'\u2013':cov.pct+'%')+'</div><div class="d">Rule coverage</div><div class="s">'+(cov.seen?cov.seen.toLocaleString('en-US')+' events checked':'no events checked yet')+'</div></div>'+
-   '<div class="wkpi'+(exposure+clExp>0?' wa':'')+'"><div class="n">'+money(exposure+clExp).replace('USD ','')+'</div><div class="d">Demurrage and detention at risk</div><div class="s">United States dollars, counting down</div></div>'+
-   '<div class="wkpi'+(need.length?' wa':' up')+'"><div class="n">'+need.length+'</div><div class="d">Matters needing a person</div><div class="s">'+(need.length?'Worst first, below':'Nothing is waiting')+'</div></div>'+
-  '</div>'+
-
-  '<div class="wgrid">'+
-   '<div class="wp"><h4>The day\'s triage</h4>'+
-     donut([['Worked',worked,'var(--green)'],['Waiting on a decision',held,'var(--amber)'],['No rule covers',nocover,'var(--red)']],
-       {centre:String(tot),centreLab:'EVENTS',size:156})+
-   '</div>'+
-   '<div class="wp"><h4>What needs a person</h4>'+
-     (need.length?'<div class="wlist">'+need.slice(0,6).map(nd=>
-       '<div class="wli"><i class="dot" style="background:'+nd[0]+'"></i><div class="tx"><b>'+esc(nd[1])+'</b><span>'+esc(nd[2])+'</span></div></div>').join('')+'</div>'
-       :'<div class="empty" style="margin-top:14px">Nothing is waiting on a decision. Either the day is clean or nothing has been loaded.</div>')+
-   '</div>'+
-   '<div class="wp"><h4>Demurrage exposure by shipment</h4>'+
-     (ddRows.length?barsH(ddRows,{}):'<div class="empty" style="margin-top:14px">No container is past its free time.</div>')+
-   '</div>'+
-   '<div class="wp"><h4>Which rules are carrying the day</h4>'+
-     (fireRows.length?colsV(fireRows,{}):'<div class="empty" style="margin-top:14px">No rule has fired. Load a day into the Events screen.</div>')+
-     '<p class="note" style="margin-top:10px">'+fired+' of '+rules.length+' rules fired. A rule the day did not need is not a rule you can delete.</p>'+
-   '</div>'+
-   (trend.length?'<div class="wp full"><h4>Closed periods</h4>'+
-     lineChart(trend,snaps.map(s=>s.label||s.on),{title:'',h:170,w:900,fmt:v=>fmtN(v)})+'</div>':'')+
-  '</div></div>';
-};
-WIRE.wall=()=>{
-  if(window.__wall){clearInterval(window.__wall.t);clearInterval(window.__wall.r);}
-  const t=setInterval(()=>{
-    if(route()!=='wall'){clearInterval(window.__wall.t);clearInterval(window.__wall.r);return;}
-    const el=$('wclock');if(el)el.textContent=clockStr();
-  },1000);
-  const r=setInterval(()=>{
-    if(route()!=='wall'){clearInterval(window.__wall.t);clearInterval(window.__wall.r);return;}
-    render();
-  },20000);
-  window.__wall={t:t,r:r};
-  const x=$('wexit');if(x)x.onclick=()=>{location.hash='#command';};
-};
 function ring(pct,size){
   const r=(size-16)/2,c=2*Math.PI*r,v=pct===null?0:Math.max(0,Math.min(100,pct)),off=c*(1-v/100);
   const col=v>=80?'var(--green)':v>=50?'var(--amber)':'var(--red)';
@@ -1082,6 +990,100 @@ function wireFile(id,taId,runId){
 }
 
 const VIEW={},WIRE={};
+
+/* ---------- OPERATIONS WALL ---------- */
+function clockStr(){const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');}
+function wallDate(){return new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});}
+VIEW.wall=()=>{
+  const c=counts(),cov=coverage(),rules=allRules();
+  const q=S.queue,tot=q.length;
+  const worked=q.filter(x=>x.done).length;
+  const held=q.filter(x=>!x.done&&x.ref).length;
+  const nocover=q.filter(x=>!x.done&&!x.ref).length;
+  const exposure=S.dd.reduce((a,r)=>a+r.exp,0);
+  const clExp=(S.cl.rows||[]).reduce((a,s)=>{const k=clClocks(s,S.cl.cfg);return a+k.demCost+k.detCost;},0);
+  const invRes=(S.inv.lines||[]).length?invVerify(S.inv.lines,S.inv.cfg):[];
+  const invBad=invRes.filter(r=>r.flags.length).length;
+  const trMiss=(S.tr.rows||[]).filter(s=>trState(s).k==='miss').length;
+  const notClosed=(S.cl.rows||[]).filter(s=>!clState(s).closed).length;
+  const hits={};q.forEach(x=>{if(x.ref)hits[x.ref]=(hits[x.ref]||0)+1;});
+  const fired=rules.filter(r=>hits[r.ref]).length;
+
+  /* what needs a person, worst first */
+  const need=[];
+  if(nocover)need.push(['var(--red)',nocover+' event'+(nocover===1?'':'s')+' no rule covers','Nothing was improvised. Each one is waiting for a written rule.']);
+  if(trMiss)need.push(['var(--red)',trMiss+' shipment'+(trMiss===1?'':'s')+' will miss the date the customer requires','Re-route options are costed and ready to send.']);
+  if(invBad)need.push(['var(--amber)',invBad+' freight invoice line'+(invBad===1?'':'s')+' failed the audit','Held, not paid.']);
+  if(notClosed)need.push(['var(--amber)',notClosed+' shipment'+(notClosed===1?'':'s')+' delivered but not closed','Detention charges run until the empty container is back.']);
+  if(c.gaps)need.push(['var(--amber)',c.gaps+' gap'+(c.gaps===1?'':'s')+' raised and still open','No rule covers these situations.']);
+  const bkDraft=(S.bk.list||[]).filter(b=>b.missing.length).length;
+  if(bkDraft)need.push(['var(--blue)',bkDraft+' booking'+(bkDraft===1?'':'s')+' held as a draft','A required field was missing. Nothing was assumed.']);
+  const spOpen=(S.sp.reqs||[]).filter(r=>r.awarded==null).length;
+  if(spOpen)need.push(['var(--blue)',spOpen+' spot quote request'+(spOpen===1?'':'s')+' open','No contracted rate exists on the lane.']);
+  if(held)need.push(['var(--blue)',held+' event'+(held===1?'':'s')+' waiting on a decision','A rule matched. Someone has to make the call.']);
+
+  /* demurrage exposure by shipment, biggest first */
+  const ddRows=S.dd.slice().filter(r=>r.exp>0).sort((a,b)=>b.exp-a.exp).slice(0,7)
+    .map(r=>[r.ref+'  ('+(r.leg||'destination')+')',r.exp,r.exp>0?'var(--red)':'var(--green)',money(r.exp)]);
+
+  /* rules fired, busiest first */
+  const fireRows=rules.filter(r=>hits[r.ref]).sort((a,b)=>hits[b.ref]-hits[a.ref]).slice(0,10)
+    .map(r=>[r.ref,hits[r.ref],'var(--blue)']);
+
+  /* trend from closed periods */
+  const snaps=(S.rev.snaps||[]).slice().reverse();
+  const trendKey=['otp','cover','adh'].filter(k=>snaps.some(s=>s.k&&s.k[k]!=null))[0];
+  const trend=trendKey?[{name:trendKey,colour:'var(--green)',points:snaps.map(s=>s.k[trendKey])}]:[];
+
+  return '<div class="wall">'+
+  '<div class="wbar"><div class="wmark">Fytur</div>'+
+   '<div class="wsub">Control tower &nbsp;\u00b7&nbsp; '+rules.length+' rules in force &nbsp;\u00b7&nbsp; '+
+     (saveState==='ok'?'state saved':saveState==='partial'?'state saved in part':'state not saving')+'</div>'+
+   '<div><div class="wclock" id="wclock">'+clockStr()+'</div><div class="wdate">'+esc(wallDate())+'</div></div>'+
+   '<button class="wbtn" id="wexit">Leave the wall</button></div>'+
+
+  '<div class="wrow">'+
+   '<div class="wkpi'+(nocover?' dn':'')+'"><div class="n">'+nocover+'</div><div class="d">No rule covers</div><div class="s">Out of '+tot+' events in the record</div></div>'+
+   '<div class="wkpi"><div class="n">'+(cov.pct===null?'\u2013':cov.pct+'%')+'</div><div class="d">Rule coverage</div><div class="s">'+(cov.seen?cov.seen.toLocaleString('en-US')+' events checked':'no events checked yet')+'</div></div>'+
+   '<div class="wkpi'+(exposure+clExp>0?' wa':'')+'"><div class="n">'+money(exposure+clExp).replace('USD ','')+'</div><div class="d">Demurrage and detention at risk</div><div class="s">United States dollars, counting down</div></div>'+
+   '<div class="wkpi'+(need.length?' wa':' up')+'"><div class="n">'+need.length+'</div><div class="d">Matters needing a person</div><div class="s">'+(need.length?'Worst first, below':'Nothing is waiting')+'</div></div>'+
+  '</div>'+
+
+  '<div class="wgrid">'+
+   '<div class="wp"><h4>The day\'s triage</h4>'+
+     donut([['Worked',worked,'var(--green)'],['Waiting on a decision',held,'var(--amber)'],['No rule covers',nocover,'var(--red)']],
+       {centre:String(tot),centreLab:'EVENTS',size:156})+
+   '</div>'+
+   '<div class="wp"><h4>What needs a person</h4>'+
+     (need.length?'<div class="wlist">'+need.slice(0,6).map(nd=>
+       '<div class="wli"><i class="dot" style="background:'+nd[0]+'"></i><div class="tx"><b>'+esc(nd[1])+'</b><span>'+esc(nd[2])+'</span></div></div>').join('')+'</div>'
+       :'<div class="empty" style="margin-top:14px">Nothing is waiting on a decision. Either the day is clean or nothing has been loaded.</div>')+
+   '</div>'+
+   '<div class="wp"><h4>Demurrage exposure by shipment</h4>'+
+     (ddRows.length?barsH(ddRows,{}):'<div class="empty" style="margin-top:14px">No container is past its free time.</div>')+
+   '</div>'+
+   '<div class="wp"><h4>Which rules are carrying the day</h4>'+
+     (fireRows.length?colsV(fireRows,{}):'<div class="empty" style="margin-top:14px">No rule has fired. Load a day into the Events screen.</div>')+
+     '<p class="note" style="margin-top:10px">'+fired+' of '+rules.length+' rules fired. A rule the day did not need is not a rule you can delete.</p>'+
+   '</div>'+
+   (trend.length?'<div class="wp full"><h4>Closed periods</h4>'+
+     lineChart(trend,snaps.map(s=>s.label||s.on),{title:'',h:170,w:900,fmt:v=>fmtN(v)})+'</div>':'')+
+  '</div></div>';
+};
+WIRE.wall=()=>{
+  if(window.__wall){clearInterval(window.__wall.t);clearInterval(window.__wall.r);}
+  const t=setInterval(()=>{
+    if(route()!=='wall'){clearInterval(window.__wall.t);clearInterval(window.__wall.r);return;}
+    const el=$('wclock');if(el)el.textContent=clockStr();
+  },1000);
+  const r=setInterval(()=>{
+    if(route()!=='wall'){clearInterval(window.__wall.t);clearInterval(window.__wall.r);return;}
+    render();
+  },20000);
+  window.__wall={t:t,r:r};
+  const x=$('wexit');if(x)x.onclick=()=>{location.hash='#command';};
+};
+
 
 /* ---------- QUEUE ---------- */
 VIEW.queue=()=>{
