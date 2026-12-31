@@ -442,6 +442,8 @@ if(!S.rev||typeof S.rev!=='object')S.rev={snaps:[]};
 if(!Array.isArray(S.rev.snaps))S.rev.snaps=[];
 if(!S.inv.cfg)S.inv.cfg={codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6};
 const SHOW=200, KEEP=2000, KEEP_EVENTS=1000;
+const KEEP_RATES=20000;
+let costSeen=0;
 let lastKept={};
 function keepNote(k,kept,total){lastKept[k]={kept:kept,total:total};}
 let saveState='ok';
@@ -1181,7 +1183,7 @@ VIEW.cost=()=>{
   });
   out.sort((a,b)=>b.save-a.save);
   return head('Where the rate card is not the price paid','Savings','Paste a rate table and the volume behind it. The arithmetic is trivial; doing it per lane, every month, is the part that does not happen.')+
-  tiles([['Annualised saving',money(totSave*12)],['Monthly saving',money(totSave)],['Rate lines read',costRows.length+' over '+out.length+' lane and basis']])+
+  tiles([['Annualised saving',money(totSave*12)],['Monthly saving',money(totSave)],['Rate lines held',costRows.length.toLocaleString('en-US')+(costSeen>costRows.length?' of '+costSeen.toLocaleString('en-US'):'')]])+
   '<section class="card"><div class="lab">Paste the rate table</div>'+
   '<textarea id="cin" placeholder="lane | carrier | rate | monthly volume | * marks the incumbent&#10;SIN-RTM | Carrier A | 1850 | 40 | *&#10;SIN-RTM | Carrier B | 1620 | 40&#10;SIN-LAX | Carrier A | 2240 | 25 | *&#10;SIN-LAX | Carrier C | 2180 | 25"></textarea>'+
   fileZone('cs','the rate table')+'<div class="chips"><button class="chip" id="csample">Load a sample table</button></div>'+
@@ -2370,7 +2372,9 @@ function csRun(src){
     });
   }
   if(!rows.length){sayTo('csay','No rate rows could be read. A lane or an origin and destination are needed, plus at least one column of numbers.');return 0;}
-  costRows=rows;sayTo('csay','');return rows.length;
+  costSeen=rows.length;
+  costRows=rows.length>KEEP_RATES?rows.slice(0,KEEP_RATES):rows;
+  sayTo('csay','');return costRows.length;
 }
 function evRun(src){
   const txt=valOf('qin',src);
