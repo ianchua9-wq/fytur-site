@@ -264,6 +264,29 @@ body.wall .top,body.wall .stamp{display:none}
 .navg.open .navgc{transform:rotate(90deg)}
 .navg .cnt{margin-left:auto}
 .navl{display:flex;flex-direction:column}
+
+/* ---- a narrow screen ---- */
+@media(max-width:820px){
+  .card table{display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;min-width:0}
+  .card table thead,.card table tbody{min-width:560px}
+  .bhl{width:42%}
+  .bignum .bn{flex:1 1 44%}
+  .bn .n{font-size:25px}
+  pre.out{font-size:11px}
+}
+/* ---- paper ---- */
+@media print{
+  :root{--bg:#fff;--panel:#fff;--panel2:#fff;--soft:#f4f4f2;--ink:#000;--mute:#333;--faint:#555;--line:#bbb}
+  .side,.chips,.btnrow,.drop,.wbar,#savewarn,.stamp,textarea,input,select,button{display:none !important}
+  body,main{background:#fff !important;color:#000 !important;margin:0 !important;padding:0 !important;max-width:none !important}
+  .card{break-inside:avoid;page-break-inside:avoid;border:1px solid #bbb;box-shadow:none;margin-bottom:10px}
+  .bignum,.wrow{break-inside:avoid;page-break-inside:avoid}
+  pre.out{max-height:none !important;white-space:pre-wrap;border:0;font-size:10.5px}
+  table{font-size:10.5px}
+  a{color:#000 !important;text-decoration:none}
+  .mapcard,.heroring{display:none}
+  h1{font-size:19px}
+}
 </style>
 </head>
 <body>
@@ -487,7 +510,7 @@ if(!WS.list.some(w=>w.slug===WS.active))WS.active=WS.list[0].slug;
 function wsSave(){try{localStorage.setItem(WSK,JSON.stringify(WS));}catch(e){}}
 function wsName(){const w=WS.list.find(x=>x.slug===WS.active);return w?w.name:'First account';}
 const LS=wsKey(WS.active);
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],rs:{over:{},add:[],retired:{},log:[]},bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},in:{log:[]},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],rs:{over:{},add:[],retired:{},log:[]},bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},hist:[],in:{log:[]},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
 if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
@@ -516,6 +539,7 @@ if(!Array.isArray(S.tar.rows))S.tar.rows=[];
 if(!S.in||typeof S.in!=='object')S.in={log:[]};
 if(!Array.isArray(S.in.log))S.in.log=[];
 if(!S.rev||typeof S.rev!=='object')S.rev={snaps:[]};
+if(!Array.isArray(S.hist))S.hist=[];
 if(!S.rs||typeof S.rs!=='object')S.rs={over:{},add:[],retired:{},log:[]};
 if(!S.rs.over||typeof S.rs.over!=='object')S.rs.over={};
 if(!Array.isArray(S.rs.add))S.rs.add=[];
@@ -538,9 +562,36 @@ function boundedState(){
   c.al=Object.assign({},S.al||{},{rows:((S.al||{}).rows||[]).slice(0,KEEP)});
   c.inv=Object.assign({},S.inv||{},{lines:((S.inv||{}).lines||[]).slice(0,KEEP)});
   c.in=Object.assign({},S.in||{},{log:((S.in||{}).log||[]).slice(0,20)});
+  c.hist=(S.hist||[]).slice(0,30);
   return c;
 }
+/* ---- history, kept without anyone remembering to keep it ----
+   a closed period on the Review screen is a deliberate act and stays separate.
+   this is the quiet record underneath it, so a trend exists either way. */
+function histSig(){
+  return [S.queue.length,S.queue.filter(x=>x.done).length,
+   (S.tr.rows||[]).length,(S.cl.rows||[]).length,(S.inv.lines||[]).length,
+   (S.al.rows||[]).length,(S.bk.list||[]).length,(S.rev.snaps||[]).length,
+   Math.round((S.dd||[]).reduce((a,r)=>a+r.exp,0))].join('|');
+}
+function histTick(){
+  if(!Array.isArray(S.hist))S.hist=[];
+  const sig=histSig();
+  const last=S.hist[0];
+  if(last&&last.sig===sig)return;          /* nothing material changed */
+  const now=Date.now(),ent={on:today(),ts:now,sig:sig,k:kpiNum(),ev:S.queue.length,
+    risk:Math.round((S.dd||[]).reduce((a,r)=>a+r.exp,0))};
+  /* several changes inside the same hour are one moment, not several */
+  if(last&&last.on===ent.on&&now-(last.ts||0)<3600000)S.hist[0]=ent;
+  else S.hist.unshift(ent);
+  S.hist=S.hist.slice(0,60);
+}
+function histSeries(key){
+  const rows=(S.hist||[]).slice().reverse();
+  return {labels:rows.map(r=>r.on),points:rows.map(r=>r.k&&r.k[key]!=null?r.k[key]:null)};
+}
 const save=()=>{
+  try{histTick();}catch(e){}
   try{localStorage.setItem(LS,JSON.stringify(S));saveState='ok';return;}catch(e){}
   try{localStorage.setItem(LS,JSON.stringify(boundedState()));saveState='partial';return;}catch(e){}
   saveState='failed';
@@ -1165,9 +1216,9 @@ VIEW.wall=()=>{
     .map(r=>[r.ref,hits[r.ref],'var(--blue)']);
 
   /* trend from closed periods */
-  const snaps=(S.rev.snaps||[]).slice().reverse();
-  const trendKey=['otp','cover','adh'].filter(k=>snaps.some(s=>s.k&&s.k[k]!=null))[0];
-  const trend=trendKey?[{name:trendKey,colour:'var(--green)',points:snaps.map(s=>s.k[trendKey])}]:[];
+  const cv=histSeries('cov');
+  const trend=cv.points.filter(p=>p!=null).length>1?[{name:'Rule coverage',colour:'var(--green)',points:cv.points}]:[];
+  const trendLabels=cv.labels;
 
   return '<div class="wall">'+
   '<div class="wbar"><div class="wmark">Fytur</div>'+
@@ -1200,8 +1251,8 @@ VIEW.wall=()=>{
      (fireRows.length?colsV(fireRows,{}):'<div class="empty" style="margin-top:14px">No rule has fired. Load a day into the Events screen.</div>')+
      '<p class="note" style="margin-top:10px">'+fired+' of '+rules.length+' rules fired. A rule the day did not need is not a rule you can delete.</p>'+
    '</div>'+
-   (trend.length?'<div class="wp full"><h4>Closed periods</h4>'+
-     lineChart(trend,snaps.map(s=>s.label||s.on),{title:'',h:170,w:900,fmt:v=>fmtN(v)})+'</div>':'')+
+   (trend.length?'<div class="wp full"><h4>Rule coverage over time</h4>'+
+     lineChart(trend,trendLabels,{title:'',h:170,w:900,fmt:v=>Math.round(v)+'%'})+'</div>':'')+
   '</div></div>';
 };
 WIRE.wall=()=>{
