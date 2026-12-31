@@ -201,6 +201,61 @@ h1{letter-spacing:-.025em}
 .drop.over{border-color:var(--blue);background:var(--bluebg)}
 @media (prefers-reduced-motion:no-preference){.main>*{animation:in .26s ease}}
 @keyframes in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* ---- charts ---- */
+.chart{margin-top:12px}
+.chk{font:600 10.5px/1 Inter,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin-bottom:9px}
+.bh{display:flex;align-items:center;gap:10px;margin-bottom:7px}
+.bhl{flex:0 0 auto;width:34%;max-width:230px;font-size:12.5px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bht{flex:1 1 auto;height:17px;background:var(--soft);border-radius:3px;overflow:hidden;position:relative}
+.bht>i{display:block;height:100%;border-radius:3px;transition:width .5s cubic-bezier(.2,.7,.3,1)}
+.bhv{flex:0 0 auto;min-width:76px;text-align:right;font:500 13px/1 'JetBrains Mono',ui-monospace,monospace;color:var(--ink)}
+.cols{display:flex;align-items:flex-end;gap:6px;height:150px;padding-top:18px}
+.cl{flex:1 1 0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;min-width:0}
+.cl>i{display:block;width:100%;border-radius:3px 3px 0 0;min-height:2px;transition:height .5s cubic-bezier(.2,.7,.3,1)}
+.cl>.v{font:500 11px/1 'JetBrains Mono',ui-monospace,monospace;color:var(--ink);margin-bottom:5px;white-space:nowrap}
+.cl>.k{font-size:10.5px;color:var(--faint);margin-top:7px;text-align:center;line-height:1.25;overflow:hidden;width:100%}
+.spark{display:block;width:100%;height:auto}
+.bignum{display:flex;flex-wrap:wrap;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:12px}
+.bn{flex:1 1 150px;background:var(--panel);padding:17px 16px 15px}
+.bn .n{font:700 31px/1.02 'JetBrains Mono',ui-monospace,monospace;letter-spacing:-.02em;color:var(--ink)}
+.bn .d{font:600 10px/1.3 Inter,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);margin-top:8px}
+.bn .s{font-size:11.5px;color:var(--mute);margin-top:6px;line-height:1.4}
+.bn.up .n{color:var(--green)}.bn.dn .n{color:var(--red)}.bn.wa .n{color:var(--amber)}
+.chlg{display:flex;flex-wrap:wrap;gap:13px;margin-top:11px;font-size:11.5px;color:var(--mute)}
+.chlg span{display:inline-flex;align-items:center;gap:6px}
+.chlg b{width:9px;height:9px;border-radius:2px;display:inline-block}
+
+/* ---- operations wall ---- */
+body.wall .side{display:none}
+body.wall main{margin-left:0;max-width:none;padding:0}
+body.wall .top,body.wall .stamp{display:none}
+.wall{min-height:100vh;display:flex;flex-direction:column;background:var(--bg)}
+.wbar{display:flex;align-items:center;gap:18px;padding:15px 26px;border-bottom:1px solid var(--line);background:var(--panel)}
+.wbar .wmark{font:700 15px/1 Inter,sans-serif;letter-spacing:.3em;text-transform:uppercase;color:var(--ink)}
+.wbar .wsub{font-size:12px;color:var(--mute);flex:1 1 auto}
+.wbar .wclock{font:500 20px/1 'JetBrains Mono',ui-monospace,monospace;color:var(--ink);letter-spacing:.02em}
+.wbar .wdate{font-size:11px;color:var(--faint);text-align:right;margin-top:4px}
+.wbtn{background:var(--soft);border:1px solid var(--line);color:var(--mute);border-radius:7px;padding:7px 13px;font:500 12px/1 Inter,sans-serif;cursor:pointer}
+.wbtn:hover{color:var(--ink);border-color:var(--blue)}
+.wgrid{flex:1 1 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border-top:1px solid var(--line)}
+.wgrid>.wp{background:var(--panel);padding:20px 22px;min-width:0;overflow:hidden}
+.wgrid>.wp.full{grid-column:1 / -1}
+.wp h4{font:600 10.5px/1 Inter,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);margin:0 0 3px}
+.wrow{display:flex;flex-wrap:wrap;gap:1px;background:var(--line)}
+.wkpi{flex:1 1 170px;background:var(--panel);padding:19px 22px}
+.wkpi .n{font:700 44px/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:-.03em;color:var(--ink)}
+.wkpi .d{font:600 10px/1.3 Inter,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);margin-top:10px}
+.wkpi .s{font-size:11.5px;color:var(--mute);margin-top:6px}
+.wkpi.up .n{color:var(--green)}.wkpi.dn .n{color:var(--red)}.wkpi.wa .n{color:var(--amber)}
+.wlist{margin-top:12px}
+.wli{display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);align-items:flex-start}
+.wli:last-child{border-bottom:0}
+.wli .dot{flex:0 0 auto;width:8px;height:8px;border-radius:50%;margin-top:6px}
+.wli .tx{flex:1 1 auto;min-width:0}
+.wli .tx b{display:block;font-weight:500;font-size:13.5px;color:var(--ink);line-height:1.4}
+.wli .tx span{display:block;font-size:11.5px;color:var(--mute);margin-top:3px;line-height:1.45}
+@media(max-width:900px){.wgrid{grid-template-columns:minmax(0,1fr)}.wkpi .n{font-size:34px}}
 </style>
 </head>
 <body>
@@ -466,7 +521,7 @@ const save=()=>{
 function moreNote(shown,total,what){
   return total>shown?'<p class="note" style="margin-top:12px">Showing the first '+shown+' of <b>'+total.toLocaleString('en-US')+'</b> '+what+'. The rest are counted in every figure on this page but not drawn, because a browser cannot paint a hundred thousand rows and a person cannot read them.</p>':'';
 }
-function applyTheme(){document.body.classList.toggle('lite',S.lite===true);}
+function applyTheme(){document.body.classList.toggle('lite',S.lite===true);document.body.classList.toggle('wall',route()==='wall');}
 
 const $=id=>document.getElementById(id);
 const sayTo=(id,m)=>{const e=$(id);if(e)e.textContent=m;};
@@ -545,7 +600,7 @@ function nav(){
     return '<a href="#'+s.k+'"'+(cur===s.k?' class="on"':'')+'>'+esc(s.n)+badge+'</a>';
   }).join('');
 }
-const route=()=>{const h=(location.hash||'#command').slice(1);return SCREENS.some(s=>s.k===h)?h:'command';};
+const route=()=>{const h=(location.hash||'#command').slice(1);return (SCREENS.some(s=>s.k===h)||VIEW[h])?h:'command';};
 function stamp(){const e=$('client');if(!e)return;const n=S.queue.length;if(!n){e.textContent='No client loaded';return;}e.innerHTML='<span class="live"><i></i>'+(S.sample?'Sample day':'Live')+'</span>'+'<span style="color:var(--faint);margin-left:8px">'+n+' event'+(n===1?'':'s')+'</span>';}
 function saveBanner(){
   const e=$('savewarn');if(!e)return;
@@ -650,6 +705,196 @@ function modeLegend(){
   if(!on.length)return '';
   return on.map(k=>'<span><b style="background:'+cols[k]+';border-radius:1px;height:3px;width:14px"></b>'+esc(k)+' '+mc[k]+'</span>').join('');
 }
+/* ---- charts: built here, no libraries, theme aware ---- */
+function fmtN(v){const n=Number(v)||0;return (Math.abs(n)>=1000?Math.round(n):Math.round(n*10)/10).toLocaleString('en-US');}
+function chartTitle(t){return t?'<div class="chk">'+esc(t)+'</div>':'';}
+/* rows: [label, value, colour, valueText] */
+function barsH(rows,o){
+  o=o||{};
+  rows=(rows||[]).filter(r=>r);
+  if(!rows.length)return chartTitle(o.title)+'<div class="empty">Nothing to show yet</div>';
+  const max=Math.max(1,...rows.map(r=>Math.abs(Number(r[1])||0)));
+  return chartTitle(o.title)+'<div class="chart">'+rows.map(r=>{
+    const v=Number(r[1])||0,pc=Math.min(100,Math.abs(v)/max*100);
+    return '<div class="bh"><div class="bhl" title="'+esc(r[0])+'">'+esc(r[0])+'</div>'+
+      '<div class="bht"><i style="width:'+pc.toFixed(1)+'%;background:'+(r[2]||'var(--blue)')+'"></i></div>'+
+      '<div class="bhv">'+(r[3]!=null?esc(String(r[3])):fmtN(v))+'</div></div>';
+  }).join('')+'</div>';
+}
+/* rows: [label, value, colour, valueText] */
+function colsV(rows,o){
+  o=o||{};
+  rows=(rows||[]).filter(r=>r);
+  if(!rows.length)return chartTitle(o.title)+'<div class="empty">Nothing to show yet</div>';
+  const max=Math.max(1,...rows.map(r=>Math.abs(Number(r[1])||0)));
+  return chartTitle(o.title)+'<div class="chart"><div class="cols">'+rows.map(r=>{
+    const v=Number(r[1])||0,pc=Math.max(1.5,Math.abs(v)/max*100);
+    return '<div class="cl" title="'+esc(r[0])+'"><div class="v">'+(r[3]!=null?esc(String(r[3])):fmtN(v))+'</div>'+
+      '<i style="height:'+pc.toFixed(1)+'%;background:'+(r[2]||'var(--blue)')+'"></i>'+
+      '<div class="k">'+esc(r[0])+'</div></div>';
+  }).join('')+'</div></div>';
+}
+/* series: [{name,colour,points:[]}] ; labels: [] */
+function lineChart(series,labels,o){
+  o=o||{};
+  series=(series||[]).filter(s=>s&&(s.points||[]).length);
+  const all=[];series.forEach(s=>s.points.forEach(v=>{if(v!=null&&isFinite(v))all.push(Number(v));}));
+  if(!all.length)return chartTitle(o.title)+'<div class="empty">'+esc(o.empty||'No history yet. Take a snapshot to start the trend.')+'</div>';
+  const W=o.w||680,H=o.h||190,PT=14,PR=12,PB=28,PL=o.pl||52;
+  let lo=Math.min.apply(null,all),hi=Math.max.apply(null,all);
+  if(o.zero!==false)lo=Math.min(0,lo);
+  if(hi===lo)hi=lo+1;
+  const pad=(hi-lo)*0.08;hi+=pad;
+  const n=Math.max(labels.length,Math.max.apply(null,series.map(s=>s.points.length)));
+  const X=i=>PL+(W-PL-PR)*(n<2?0.5:i/(n-1));
+  const Y=v=>PT+(H-PT-PB)*(1-(v-lo)/(hi-lo));
+  let g='';
+  for(let k=0;k<=3;k++){
+    const v=lo+(hi-lo)*k/3,y=Y(v);
+    g+='<line x1="'+PL+'" y1="'+y.toFixed(1)+'" x2="'+(W-PR)+'" y2="'+y.toFixed(1)+'" stroke="var(--line)" stroke-width="1"/>';
+    g+='<text x="'+(PL-8)+'" y="'+(y+3.5).toFixed(1)+'" text-anchor="end" font-size="10" font-family="JetBrains Mono,ui-monospace,monospace" fill="var(--faint)">'+esc(o.fmt?o.fmt(v):fmtN(v))+'</text>';
+  }
+  let paths='';
+  series.forEach(s=>{
+    const col=s.colour||'var(--blue)';
+    const pts=s.points.map((v,i)=>v==null||!isFinite(v)?null:[X(i),Y(Number(v))]).filter(p=>p);
+    if(!pts.length)return;
+    const d=pts.map((p,i)=>(i?'L':'M')+p[0].toFixed(1)+' '+p[1].toFixed(1)).join(' ');
+    if(o.area!==false&&series.length===1){
+      paths+='<path d="'+d+' L '+pts[pts.length-1][0].toFixed(1)+' '+Y(Math.max(lo,0)).toFixed(1)+' L '+pts[0][0].toFixed(1)+' '+Y(Math.max(lo,0)).toFixed(1)+' Z" fill="'+col+'" opacity=".12"/>';
+    }
+    paths+='<path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>';
+    pts.forEach(p=>{paths+='<circle cx="'+p[0].toFixed(1)+'" cy="'+p[1].toFixed(1)+'" r="2.6" fill="var(--panel)" stroke="'+col+'" stroke-width="1.6"/>';});
+  });
+  let xl='';
+  labels.forEach((L,i)=>{
+    if(labels.length>8&&i%Math.ceil(labels.length/7))return;
+    xl+='<text x="'+X(i).toFixed(1)+'" y="'+(H-9)+'" text-anchor="middle" font-size="10" fill="var(--faint)">'+esc(L)+'</text>';
+  });
+  const lg=series.length>1?'<div class="chlg">'+series.map(s=>'<span><b style="background:'+(s.colour||'var(--blue)')+'"></b>'+esc(s.name||'')+'</span>').join('')+'</div>':'';
+  return chartTitle(o.title)+'<div class="chart"><svg class="spark" viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none" role="img">'+g+paths+xl+'</svg>'+lg+'</div>';
+}
+/* parts: [label, value, colour] */
+function donut(parts,o){
+  o=o||{};
+  parts=(parts||[]).filter(p=>p&&(Number(p[1])||0)>0);
+  const tot=parts.reduce((a,p)=>a+(Number(p[1])||0),0);
+  if(!tot)return chartTitle(o.title)+'<div class="empty">Nothing to show yet</div>';
+  const sz=o.size||148,r=sz/2-13,c=sz/2,C=2*Math.PI*r;
+  let off=0,segs='';
+  parts.forEach(p=>{
+    const frac=(Number(p[1])||0)/tot;
+    segs+='<circle cx="'+c+'" cy="'+c+'" r="'+r+'" fill="none" stroke="'+(p[2]||'var(--blue)')+'" stroke-width="13" '+
+      'stroke-dasharray="'+(frac*C).toFixed(2)+' '+C.toFixed(2)+'" stroke-dashoffset="'+(-off*C).toFixed(2)+'" transform="rotate(-90 '+c+' '+c+')"/>';
+    off+=frac;
+  });
+  return chartTitle(o.title)+'<div class="chart" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap">'+
+    '<svg width="'+sz+'" height="'+sz+'" viewBox="0 0 '+sz+' '+sz+'" role="img">'+
+    '<circle cx="'+c+'" cy="'+c+'" r="'+r+'" fill="none" stroke="var(--soft)" stroke-width="13"/>'+segs+
+    '<text x="'+c+'" y="'+(c-2)+'" text-anchor="middle" font-size="21" font-weight="700" font-family="JetBrains Mono,ui-monospace,monospace" fill="var(--ink)">'+esc(o.centre||fmtN(tot))+'</text>'+
+    (o.centreLab?'<text x="'+c+'" y="'+(c+14)+'" text-anchor="middle" font-size="9.5" letter-spacing="1.2" fill="var(--faint)">'+esc(o.centreLab)+'</text>':'')+
+    '</svg><div class="chlg" style="flex-direction:column;gap:8px;margin-top:0">'+
+    parts.map(p=>'<span><b style="background:'+(p[2]||'var(--blue)')+'"></b>'+esc(p[0])+' &nbsp;<b style="background:none;width:auto;font:500 12px/1 \'JetBrains Mono\',monospace;color:var(--ink)">'+fmtN(p[1])+'</b></span>').join('')+
+    '</div></div>';
+}
+/* cards: [value, label, sub, tone] tone: ''|'up'|'dn'|'wa' */
+function bigNums(cards){
+  return '<div class="bignum">'+(cards||[]).filter(c=>c).map(c=>
+    '<div class="bn'+(c[3]?' '+c[3]:'')+'"><div class="n">'+esc(String(c[0]))+'</div><div class="d">'+esc(c[1])+'</div>'+
+    (c[2]?'<div class="s">'+esc(c[2])+'</div>':'')+'</div>').join('')+'</div>';
+}
+/* ---------- OPERATIONS WALL ---------- */
+function clockStr(){const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');}
+function wallDate(){return new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});}
+VIEW.wall=()=>{
+  const c=counts(),cov=coverage(),rules=allRules();
+  const q=S.queue,tot=q.length;
+  const worked=q.filter(x=>x.done).length;
+  const held=q.filter(x=>!x.done&&x.ref).length;
+  const nocover=q.filter(x=>!x.done&&!x.ref).length;
+  const exposure=S.dd.reduce((a,r)=>a+r.exp,0);
+  const clExp=(S.cl.rows||[]).reduce((a,s)=>{const k=clClocks(s,S.cl.cfg);return a+k.demCost+k.detCost;},0);
+  const invRes=(S.inv.lines||[]).length?invVerify(S.inv.lines,S.inv.cfg):[];
+  const invBad=invRes.filter(r=>r.flags.length).length;
+  const trMiss=(S.tr.rows||[]).filter(s=>trState(s).k==='miss').length;
+  const notClosed=(S.cl.rows||[]).filter(s=>!clState(s).closed).length;
+  const hits={};q.forEach(x=>{if(x.ref)hits[x.ref]=(hits[x.ref]||0)+1;});
+  const fired=rules.filter(r=>hits[r.ref]).length;
+
+  /* what needs a person, worst first */
+  const need=[];
+  if(nocover)need.push(['var(--red)',nocover+' event'+(nocover===1?'':'s')+' no rule covers','Nothing was improvised. Each one is waiting for a written rule.']);
+  if(trMiss)need.push(['var(--red)',trMiss+' shipment'+(trMiss===1?'':'s')+' will miss the date the customer requires','Re-route options are costed and ready to send.']);
+  if(invBad)need.push(['var(--amber)',invBad+' freight invoice line'+(invBad===1?'':'s')+' failed the audit','Held, not paid.']);
+  if(notClosed)need.push(['var(--amber)',notClosed+' shipment'+(notClosed===1?'':'s')+' delivered but not closed','Detention charges run until the empty container is back.']);
+  if(c.gaps)need.push(['var(--amber)',c.gaps+' gap'+(c.gaps===1?'':'s')+' raised and still open','No rule covers these situations.']);
+  const bkDraft=(S.bk.list||[]).filter(b=>b.missing.length).length;
+  if(bkDraft)need.push(['var(--blue)',bkDraft+' booking'+(bkDraft===1?'':'s')+' held as a draft','A required field was missing. Nothing was assumed.']);
+  const spOpen=(S.sp.reqs||[]).filter(r=>r.awarded==null).length;
+  if(spOpen)need.push(['var(--blue)',spOpen+' spot quote request'+(spOpen===1?'':'s')+' open','No contracted rate exists on the lane.']);
+  if(held)need.push(['var(--blue)',held+' event'+(held===1?'':'s')+' waiting on a decision','A rule matched. Someone has to make the call.']);
+
+  /* demurrage exposure by shipment, biggest first */
+  const ddRows=S.dd.slice().filter(r=>r.exp>0).sort((a,b)=>b.exp-a.exp).slice(0,7)
+    .map(r=>[r.ref+'  ('+(r.leg||'destination')+')',r.exp,r.exp>0?'var(--red)':'var(--green)',money(r.exp)]);
+
+  /* rules fired, busiest first */
+  const fireRows=rules.filter(r=>hits[r.ref]).sort((a,b)=>hits[b.ref]-hits[a.ref]).slice(0,10)
+    .map(r=>[r.ref,hits[r.ref],'var(--blue)']);
+
+  /* trend from closed periods */
+  const snaps=(S.rev.snaps||[]).slice().reverse();
+  const trendKey=['otp','cover','adh'].filter(k=>snaps.some(s=>s.k&&s.k[k]!=null))[0];
+  const trend=trendKey?[{name:trendKey,colour:'var(--green)',points:snaps.map(s=>s.k[trendKey])}]:[];
+
+  return '<div class="wall">'+
+  '<div class="wbar"><div class="wmark">Fytur</div>'+
+   '<div class="wsub">Control tower &nbsp;\u00b7&nbsp; '+rules.length+' rules in force &nbsp;\u00b7&nbsp; '+
+     (saveState==='ok'?'state saved':saveState==='partial'?'state saved in part':'state not saving')+'</div>'+
+   '<div><div class="wclock" id="wclock">'+clockStr()+'</div><div class="wdate">'+esc(wallDate())+'</div></div>'+
+   '<button class="wbtn" id="wexit">Leave the wall</button></div>'+
+
+  '<div class="wrow">'+
+   '<div class="wkpi'+(nocover?' dn':'')+'"><div class="n">'+nocover+'</div><div class="d">No rule covers</div><div class="s">Out of '+tot+' events in the record</div></div>'+
+   '<div class="wkpi"><div class="n">'+(cov.pct===null?'\u2013':cov.pct+'%')+'</div><div class="d">Rule coverage</div><div class="s">'+(cov.seen?cov.seen.toLocaleString('en-US')+' events checked':'no events checked yet')+'</div></div>'+
+   '<div class="wkpi'+(exposure+clExp>0?' wa':'')+'"><div class="n">'+money(exposure+clExp).replace('USD ','')+'</div><div class="d">Demurrage and detention at risk</div><div class="s">United States dollars, counting down</div></div>'+
+   '<div class="wkpi'+(need.length?' wa':' up')+'"><div class="n">'+need.length+'</div><div class="d">Matters needing a person</div><div class="s">'+(need.length?'Worst first, below':'Nothing is waiting')+'</div></div>'+
+  '</div>'+
+
+  '<div class="wgrid">'+
+   '<div class="wp"><h4>The day\'s triage</h4>'+
+     donut([['Worked',worked,'var(--green)'],['Waiting on a decision',held,'var(--amber)'],['No rule covers',nocover,'var(--red)']],
+       {centre:String(tot),centreLab:'EVENTS',size:156})+
+   '</div>'+
+   '<div class="wp"><h4>What needs a person</h4>'+
+     (need.length?'<div class="wlist">'+need.slice(0,6).map(nd=>
+       '<div class="wli"><i class="dot" style="background:'+nd[0]+'"></i><div class="tx"><b>'+esc(nd[1])+'</b><span>'+esc(nd[2])+'</span></div></div>').join('')+'</div>'
+       :'<div class="empty" style="margin-top:14px">Nothing is waiting on a decision. Either the day is clean or nothing has been loaded.</div>')+
+   '</div>'+
+   '<div class="wp"><h4>Demurrage exposure by shipment</h4>'+
+     (ddRows.length?barsH(ddRows,{}):'<div class="empty" style="margin-top:14px">No container is past its free time.</div>')+
+   '</div>'+
+   '<div class="wp"><h4>Which rules are carrying the day</h4>'+
+     (fireRows.length?colsV(fireRows,{}):'<div class="empty" style="margin-top:14px">No rule has fired. Load a day into the Events screen.</div>')+
+     '<p class="note" style="margin-top:10px">'+fired+' of '+rules.length+' rules fired. A rule the day did not need is not a rule you can delete.</p>'+
+   '</div>'+
+   (trend.length?'<div class="wp full"><h4>Closed periods</h4>'+
+     lineChart(trend,snaps.map(s=>s.label||s.on),{title:'',h:170,w:900,fmt:v=>fmtN(v)})+'</div>':'')+
+  '</div></div>';
+};
+WIRE.wall=()=>{
+  if(window.__wall){clearInterval(window.__wall.t);clearInterval(window.__wall.r);}
+  const t=setInterval(()=>{
+    if(route()!=='wall'){clearInterval(window.__wall.t);clearInterval(window.__wall.r);return;}
+    const el=$('wclock');if(el)el.textContent=clockStr();
+  },1000);
+  const r=setInterval(()=>{
+    if(route()!=='wall'){clearInterval(window.__wall.t);clearInterval(window.__wall.r);return;}
+    render();
+  },20000);
+  window.__wall={t:t,r:r};
+  const x=$('wexit');if(x)x.onclick=()=>{location.hash='#command';};
+};
 function ring(pct,size){
   const r=(size-16)/2,c=2*Math.PI*r,v=pct===null?0:Math.max(0,Math.min(100,pct)),off=c*(1-v/100);
   const col=v>=80?'var(--green)':v>=50?'var(--amber)':'var(--red)';
@@ -1297,7 +1542,7 @@ VIEW.command=()=>{
   if(spOpen)live.push([spOpen+' spot request'+(spOpen===1?'':'s')+' open','No contracted rate on the lane',0]);
   if(!live.length)live.push(['Nothing open','Load a day into the queue to see the tower work',1]);
   const places=new Set();S.queue.forEach(x=>{const m=/^([A-Z]{2})[-_]/.exec(String(x.id||''));if(m&&PORTS[m[1]])places.add(m[1]);});
-  return head('Where the account stands','Live','Everything on this page is computed from what the other screens hold. Nothing is illustrative.')+
+  return head('Where the account stands','Live','Everything on this page is computed from what the other screens hold. Nothing is illustrative.','<a class="wbtn" href="#wall" style="text-decoration:none;align-self:flex-start;white-space:nowrap">Open the operations wall</a>')+
   '<section class="card mapcard"><div class="mapwrap">'+worldMap()+
    '<div class="mapover">'+
     '<div class="mo"><div class="n">'+tot+'</div><div class="d">EVENTS</div></div>'+
