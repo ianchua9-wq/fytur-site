@@ -2359,7 +2359,7 @@ const SCHEMAS=[
           ['rate','Rate',[/\brate\b/i,/price/i,/\busd\b/i]],['vol','Volume',[/volume/i,/\bteu\b/i,/\bfeu\b/i]]],
   run:t=>csRun(t)},
  {k:'events',n:'Shipment status or exception report',screen:'events',go:'#queue',
-  sig:[/exception|latest\s*event|\bevent\b|remark|status|description/i],
+  sig:[/exception|latest\s*event|\bevent\b/i,/status|remark|comment|milestone/i,/description|narrative/i],
   fields:[['ref','Reference',[/\bref(erence)?\b/i,/shipment/i,/container/i]],
           ['event','Event or status',[/\bevent\b/i,/exception/i,/status/i,/remark/i,/description/i]]],
   run:t=>evRun(t)}
@@ -2376,7 +2376,7 @@ function classify(head){
 VIEW.intake=()=>{
   const log=S.in.log||[];
   return head('Put the file here and nothing else','Intake',
-    'One place for every file. The tower reads the header row, says what it thinks the file is and how sure it is, then loads it into the screen that handles it.')+
+    'One place for every file. The tower reads the header row, says what it thinks the file holds and how sure it is, then loads it into every screen that handles part of it.')+
   '<section class="card"><div class="lab">Drop anything</div>'+
   '<div class="drop" id="indrop" style="padding:28px 18px">'+
   '<input type="file" id="infile" accept=".csv,.tsv,.txt,.xlsx" multiple style="display:none">'+
@@ -2385,20 +2385,22 @@ VIEW.intake=()=>{
   '<div class="btnrow"><button class="btn sec" id="inclear">Clear the record</button><span class="err" id="insay"></span></div></section>'+
   (!log.length?'<div class="empty">Nothing read yet. Drop a file above and the tower will tell you what it found before it does anything with it.</div>'
    :log.map(e=>'<section class="card"><div class="lab">'+esc(e.name)+'</div>'+
-     '<div class="row3" style="margin-top:10px">'+
-     '<div class="tile"><div class="lab">Read as</div><div class="n" style="font-size:19px">'+esc(e.as)+'</div><div class="d">'+esc(e.conf)+'</div></div>'+
-     '<div class="tile"><div class="lab">Rows</div><div class="n">'+e.rows+'</div><div class="d">'+e.cols+' columns</div></div>'+
-     '<div class="tile"><div class="lab">Loaded</div><div class="n">'+(e.loaded||0)+'</div><div class="d">into '+esc(e.screen)+'</div></div></div>'+
-     '<p class="say" style="margin-top:12px"><b>Columns recognised:</b> '+(e.matched.length?esc(e.matched.join(', ')):'none')+'</p>'+
-     (e.missing.length?'<p class="say" style="margin-top:6px"><b>Expected but not found:</b> '+esc(e.missing.join(', '))+'</p>':'')+
-     '<p class="say" style="margin-top:6px"><b>Header row as it came:</b> <span class="say">'+esc(e.head.join(' \u00b7 '))+'</span></p>'+
-     (e.alt?'<p class="note" style="margin-top:10px">Second best reading was '+esc(e.alt)+'. If that is what this file really is, open that screen and upload it there.</p>':'')+
-     '<div class="btnrow"><a class="btn sec" href="'+e.go+'">Open '+esc(e.screen)+'</a></div></section>').join(''))+
+     '<p class="say" style="margin-top:8px"><b>'+e.rows+'</b> rows and <b>'+e.cols+'</b> columns read'+(e.truncated?' <b style="color:var(--amber)">(the file was longer and was cut)</b>':'')+'.</p>'+
+     (!e.targets||!e.targets.length?'<p class="say" style="margin-top:8px">Nothing here matched anything the tower knows. The header row began: <span class="say">'+esc((e.head||[]).slice(0,10).join(' \u00b7 '))+'</span></p>'
+      :'<table style="margin-top:10px"><thead><tr><th>Read as</th><th>How sure</th><th class="num">Loaded</th><th>Columns recognised</th><th>Expected, not found</th><th></th></tr></thead><tbody>'+
+      e.targets.map(t=>'<tr><td><b>'+esc(t.as)+'</b></td><td><span class="badge '+(t.conf==='confident'?'g':'n')+'">'+esc(t.conf)+'</span></td>'+
+        '<td class="num">'+(t.loaded?'<b>'+t.loaded+'</b>':'<b style="color:var(--amber)">0</b>')+'</td>'+
+        '<td class="say">'+(t.matched.length?esc(t.matched.join(', ')):'none')+'</td>'+
+        '<td class="say">'+(t.missing.length?esc(t.missing.join(', ')):'\u2014')+'</td>'+
+        '<td><a class="btn sec" href="'+t.go+'">Open '+esc(t.screen)+'</a></td></tr>').join('')+'</tbody></table>')+
+     '<p class="say" style="margin-top:10px"><b>Header row as it came:</b> <span class="say">'+esc((e.head||[]).slice(0,14).join(' \u00b7 '))+((e.head||[]).length>14?' \u2026':'')+'</span></p>'+
+     (e.targets&&e.targets.some(t=>!t.loaded)?'<p class="note" style="margin-top:10px">A destination that loaded nothing matched on its signature but could not read the rows. That is a fault in the reader, not in the file: open that screen and the message there says what it was looking for.</p>':'')+
+     '</section>').join(''))+
   '<section class="card"><div class="lab">What it recognises</div>'+
   '<table style="margin-top:8px"><thead><tr><th>Kind of file</th><th>What gives it away</th><th>Where it goes</th></tr></thead><tbody>'+
   SCHEMAS.map(s=>'<tr><td><b>'+esc(s.n)+'</b></td><td class="say">'+esc(s.fields.slice(0,4).map(f=>f[1]).join(', '))+'</td><td class="say">'+esc(s.screen)+'</td></tr>').join('')+
   '</tbody></table>'+
-  '<p class="note" style="margin-top:12px">Nothing is guessed from the file name, because a file name is whatever somebody typed. The header row is the evidence. Where two readings are close the tower says so rather than quietly picking one.</p></section>';
+  '<p class="note" style="margin-top:12px">Nothing is guessed from the file name, because a file name is whatever somebody typed. A wide operational report is rarely one kind of file, so every schema whose markers are present is fed, not only the best scoring one.</p></section>';
 };
 WIRE.intake=()=>{
   const take=files=>{
@@ -2408,16 +2410,19 @@ WIRE.intake=()=>{
       const f=files[i];
       readAnyFile(f).then(text=>{
         const p=parseCSV(text,MAXROWS);
-        if(!p||p.rows.length<2){S.in.log.unshift({name:f.name,as:'Not a table',conf:'no header row found',rows:0,cols:0,matched:[],missing:[],head:[],screen:'nowhere',go:'#intake',loaded:0});return next(i+1);}
+        if(!p||p.rows.length<2){S.in.log.unshift({name:f.name,rows:0,cols:0,head:[],targets:[]});return next(i+1);}
         const hd=p.rows[0].map(x=>String(x||'').trim());
-        const r=classify(hd),best=r[0],second=r[1];
-        const sure=best.sigs>=2?'confident':best.sigs===1?'likely':'a guess';
-        const close=second&&(best.score-second.score)<0.6;
-        let loaded=0;
-        try{loaded=best.s.run(text)||0;}catch(e){loaded=0;}
-        S.in.log.unshift({name:f.name,as:best.s.n,conf:sure+(close?', and close':''),rows:p.rows.length-1,cols:hd.length,
-          matched:best.matched,missing:best.missing,head:hd.slice(0,12),screen:best.s.screen,go:best.s.go,loaded:loaded,
-          alt:close?second.s.n:''});
+        const r=classify(hd);
+        let picks=r.filter(x=>x.sigs>=2);
+        if(!picks.length&&r[0]&&r[0].sigs>=1)picks=[r[0]];
+        const targets=picks.map(x=>{
+          let loaded=0;
+          try{loaded=x.s.run(text)||0;}catch(e){loaded=0;}
+          return {as:x.s.n,screen:x.s.screen,go:x.s.go,conf:x.sigs>=2?'confident':'likely',
+                  loaded:loaded,matched:x.matched,missing:x.missing};
+        });
+        S.in.log.unshift({name:f.name,rows:p.rows.length-1,cols:hd.length,head:hd,
+          truncated:!!p.truncated,targets:targets});
         next(i+1);
       }).catch(e=>{sayTo('insay',f.name+': '+(e.message||'could not be read'));next(i+1);});
     };
