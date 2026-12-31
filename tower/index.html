@@ -287,6 +287,25 @@ body.wall .top,body.wall .stamp{display:none}
   .mapcard,.heroring{display:none}
   h1{font-size:19px}
 }
+
+/* ---- intake as a conversation ---- */
+.chat{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.cmsg{display:flex;gap:10px;align-items:flex-start;max-width:100%}
+.cmsg.me{flex-direction:row-reverse}
+.cav{flex:0 0 auto;width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+ font:700 9.5px/1 Inter,sans-serif;letter-spacing:.06em;background:var(--soft);color:var(--mute);border:1px solid var(--line)}
+.cmsg.me .cav{background:var(--bluebg);color:var(--blue);border-color:var(--blue)}
+.cbub{flex:0 1 auto;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+.cmsg.me .cbub{background:var(--bluebg);border-color:var(--amberln);border-color:var(--line)}
+.cbub p{margin:0 0 7px;font-size:13.5px;line-height:1.6;color:var(--ink)}
+.cbub p:last-child{margin-bottom:0}
+.cbub .qt{font-size:11.5px;color:var(--mute);line-height:1.55}
+.cbub b.k{font-family:'JetBrains Mono',ui-monospace,monospace;font-weight:500}
+.cbub table{margin-top:9px}
+.asks{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}
+.ask{background:var(--soft);border:1px solid var(--line);color:var(--mute);border-radius:999px;padding:7px 12px;
+ font:500 12px/1 Inter,sans-serif;cursor:pointer}
+.ask:hover{color:var(--ink);border-color:var(--blue)}
 </style>
 </head>
 <body>
@@ -510,7 +529,7 @@ if(!WS.list.some(w=>w.slug===WS.active))WS.active=WS.list[0].slug;
 function wsSave(){try{localStorage.setItem(WSK,JSON.stringify(WS));}catch(e){}}
 function wsName(){const w=WS.list.find(x=>x.slug===WS.active);return w?w.name:'First account';}
 const LS=wsKey(WS.active);
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],rs:{over:{},add:[],retired:{},log:[]},bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},hist:[],in:{log:[]},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],rs:{over:{},add:[],retired:{},log:[]},bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},hist:[],in:{log:[],chat:[]},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
 if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
@@ -537,6 +556,7 @@ if(!S.act.meta||typeof S.act.meta!=='object')S.act.meta={};
 if(!S.tar||typeof S.tar!=='object')S.tar={rows:[],total:0};
 if(!Array.isArray(S.tar.rows))S.tar.rows=[];
 if(!S.in||typeof S.in!=='object')S.in={log:[]};
+if(!Array.isArray(S.in.chat))S.in.chat=[];
 if(!Array.isArray(S.in.log))S.in.log=[];
 if(!S.rev||typeof S.rev!=='object')S.rev={snaps:[]};
 if(!Array.isArray(S.hist))S.hist=[];
@@ -3596,34 +3616,152 @@ function classify(head){
             matched:matched.map(f=>f[1]),missing:s.fields.filter(f=>!hit(f[2])).map(f=>f[1])};
   }).sort((a,b)=>b.score-a.score);
 }
+/* ---------- INTAKE, ANSWERING IN WORDS ----------
+   there is no language model in this page and there is not going to be one,
+   because that would mean sending the files somewhere. everything below is
+   computed from what was actually read, and says so. */
+function inSummary(e){
+  const L=[];
+  const t=(e.targets||[]);
+  if(!t.length){
+    L.push('I read <b class="k">'+e.rows.toLocaleString('en-US')+'</b> rows and <b class="k">'+e.cols+'</b> columns, but nothing in the header row matched anything I know how to handle, so I have not loaded any of it.');
+    L.push('<span class="qt">The header began: '+esc((e.head||[]).slice(0,10).join(' \u00b7 '))+'</span>');
+    return L.join('');
+  }
+  const loaded=t.filter(x=>x.loaded),empty=t.filter(x=>!x.loaded);
+  L.push('I read <b class="k">'+e.rows.toLocaleString('en-US')+'</b> rows and <b class="k">'+e.cols+'</b> columns'+
+    (e.truncated?', and the file was longer than that so I stopped where I had to':'')+'.');
+  if(loaded.length===1){
+    const x=loaded[0];
+    L.push('It reads as a <b>'+esc(x.as.toLowerCase())+'</b>, and I am '+esc(x.conf)+' about that. <b class="k">'+x.loaded.toLocaleString('en-US')+'</b> records went to the '+esc(x.screen)+' screen.');
+  } else if(loaded.length>1){
+    L.push('A wide file like this is rarely one thing, and this one fed <b>'+loaded.length+'</b> screens: '+
+      loaded.map(x=>'<b>'+esc(x.screen)+'</b> ('+x.loaded.toLocaleString('en-US')+')').join(', ')+'.');
+  }
+  if(empty.length){
+    L.push('<span class="qt">'+empty.length+' destination'+(empty.length===1?'':'s')+' recognised the file but loaded nothing from it: '+
+      empty.map(x=>esc(x.screen)).join(', ')+'. That is usually one column I could not place rather than a broken file.</span>');
+  }
+  const miss=[];t.forEach(x=>(x.missing||[]).forEach(m=>{if(miss.indexOf(m)<0)miss.push(m);}));
+  if(miss.length)L.push('<span class="qt">I expected to find and did not: '+esc(miss.slice(0,8).join(', '))+(miss.length>8?' and others':'')+'. Anything that depends on those will say it has no source rather than guess.</span>');
+  return L.join('');
+}
+function shipOverview(){
+  const tr=S.tr.rows||[],cl=S.cl.rows||[],bk=S.bk.list||[];
+  if(!tr.length&&!cl.length&&!bk.length)return null;
+  const o={tr:tr.length,cl:cl.length,bk:bk.length};
+  const modes={};tr.forEach(s=>{const m=modeArc(s.mode)[0];modes[m]=(modes[m]||0)+1;});
+  const lanes={};tr.forEach(s=>{const k=(s.origin||'?')+' \u2192 '+(s.dest||'?');lanes[k]=(lanes[k]||0)+1;});
+  const st={miss:0,tight:0,ok:0,unknown:0};tr.forEach(s=>{const k=trState(s).k;st[k]=(st[k]||0)+1;});
+  const etas=tr.map(s=>trAdjusted(s)).filter(Boolean).sort();
+  o.modes=modes;o.lanes=lanes;o.st=st;
+  o.first=etas[0]||null;o.last=etas[etas.length-1]||null;
+  o.notClosed=cl.filter(s=>!clState(s).closed).length;
+  o.drafts=bk.filter(b=>b.missing.length).length;
+  o.unplaced=trackRows().unplaced.length;
+  return o;
+}
+function inAnswer(q){
+  const k=norm(q);
+  const has=(...w)=>w.some(x=>k.includes(' '+x+' ')||k.includes(' '+x));
+  const o=shipOverview();
+  if(has('miss','late','delay','risk date','required')){
+    const bad=(S.tr.rows||[]).filter(s=>trState(s).k==='miss');
+    if(!(S.tr.rows||[]).length)return 'No main leg data is loaded, so I cannot say which shipments are late. Drop a shipment list and I will.';
+    if(!bad.length)return 'None. All <b class="k">'+(S.tr.rows||[]).length+'</b> shipments clear the date the customer requires, on the arrival dates currently in the file.';
+    return '<b class="k">'+bad.length+'</b> of <b class="k">'+(S.tr.rows||[]).length+'</b> will miss the required date:'+
+      '<table><thead><tr><th>Reference</th><th>Lane</th><th>Arrives</th><th>Required</th><th>By</th></tr></thead><tbody>'+
+      bad.slice(0,12).map(s=>'<tr><td>'+esc(s.ref)+'</td><td class="say">'+esc((s.origin||'?')+' to '+(s.dest||'?'))+'</td><td class="say">'+esc(trAdjusted(s)||'\u2014')+'</td><td class="say">'+esc(s.need||'\u2014')+'</td><td>'+esc(trState(s).t)+'</td></tr>').join('')+
+      '</tbody></table>'+(bad.length>12?'<p class="qt">and '+(bad.length-12)+' more on the Main leg screen.</p>':'');
+  }
+  if(has('lane','lanes','route','busiest','origin','destination')){
+    if(!o||!Object.keys(o.lanes).length)return 'No lanes are loaded. The Main leg screen takes a shipment list with an origin and a destination.';
+    const top=Object.keys(o.lanes).sort((a,b)=>o.lanes[b]-o.lanes[a]).slice(0,8);
+    return 'The lanes in the main leg data, busiest first:'+barsH(top.map(l=>[l,o.lanes[l],'var(--blue)']),{});
+  }
+  if(has('money','cost','risk','exposure','demurrage','detention','invoice')){
+    const dd=(S.dd||[]).reduce((a,r)=>a+r.exp,0);
+    const cle=(S.cl.rows||[]).reduce((a,s)=>{const c=clClocks(s,S.cl.cfg);return a+c.demCost+c.detCost;},0);
+    const iv=(S.inv.lines||[]).length?invTotals(invVerify(S.inv.lines,S.inv.cfg)).disp:0;
+    if(!dd&&!cle&&!iv)return 'Nothing is running against you right now: no container is past its free time and no freight invoice has failed the audit. That is only true for the files loaded.';
+    const out=[];
+    if(dd+cle)out.push('<b class="k">'+money(dd+cle)+'</b> of demurrage and detention still counting');
+    if(iv)out.push('<b class="k">'+money(iv)+'</b> of freight invoice value held rather than paid');
+    return 'What is at risk in money: '+out.join(', ')+'.';
+  }
+  if(has('decision','decide','action','waiting','open','do today')){
+    const acts=actDerived().concat((S.act.manual||[]).filter(m=>!m.done).map(m=>({src:'Added by hand',what:m.what,sev:m.sev||'med'})));
+    const hi=acts.filter(a=>a.sev==='high');
+    if(!acts.length)return 'Nothing is waiting on a decision. Either the day is clean or nothing has been loaded.';
+    return '<b class="k">'+acts.length+'</b> open, <b class="k">'+hi.length+'</b> of them today:'+
+      '<ul style="margin:8px 0 0 18px;font-size:13px;line-height:1.65">'+hi.slice(0,8).map(a=>'<li>'+esc(a.src+' \u2014 '+a.what)+'</li>').join('')+'</ul>';
+  }
+  if(has('cannot','could not','unread','unmapped','missing','problem','wrong')){
+    const L=[];
+    (S.in.log||[]).forEach(e=>{(e.targets||[]).forEach(t=>{(t.missing||[]).forEach(m=>{if(L.indexOf(m)<0)L.push(m);});});});
+    const un=o?o.unplaced:0;
+    if(!L.length&&!un)return 'Nothing was left unread in what you have loaded.';
+    return 'What I could not place: '+(L.length?'the columns '+esc(L.slice(0,10).join(', '))+'. ':'')+
+      (un?un+' shipment'+(un===1?'':'s')+' could not be drawn on the map because the origin or destination did not resolve to a place I know.':'');
+  }
+  if(has('what did i','what is in','files','loaded','summary','overview')){
+    const log=S.in.log||[];
+    if(!log.length)return 'Nothing has been read yet.';
+    return 'You have loaded <b class="k">'+log.length+'</b> file'+(log.length===1?'':'s')+':'+
+      '<ul style="margin:8px 0 0 18px;font-size:13px;line-height:1.65">'+
+      log.slice(0,10).map(e=>'<li>'+esc(e.name)+' \u2014 '+e.rows.toLocaleString('en-US')+' rows, read as '+
+        ((e.targets||[]).length?esc((e.targets||[]).map(t=>t.as.toLowerCase()).join(' and ')):'nothing I recognised')+'</li>').join('')+'</ul>';
+  }
+  return 'I can only answer from what has been loaded, and I do not understand that one. Try asking what is in the files, which shipments will miss the required date, what the busiest lanes are, what is at risk in money, what needs a decision, or what could not be read.';
+}
+const ASKS=['What is in the files I loaded?','Which shipments will miss the required date?','What are my busiest lanes?','What is at risk in money?','What needs a decision today?','What could you not read?'];
 VIEW.intake=()=>{
-  const log=S.in.log||[];
-  return head('Put the file here and nothing else','Intake',
-    'One place for every file. The tower reads the header row, says what it thinks the file holds and how sure it is, then loads it into every screen that handles part of it.')+
+  const log=S.in.log||[],chat=S.in.chat||[],o=shipOverview();
+  const bub=(who,inner)=>'<div class="cmsg'+(who==='me'?' me':'')+'"><div class="cav">'+(who==='me'?'YOU':'CT')+'</div><div class="cbub">'+inner+'</div></div>';
+  return head('Drop it here and I will tell you what it is','Intake',
+    'One place for every file. I read the header row, say what I think the file holds and how sure I am, then load it into every screen that handles part of it.')+
   '<section class="card"><div class="lab">Drop anything</div>'+
   '<div class="drop" id="indrop" style="padding:28px 18px">'+
   '<input type="file" id="infile" accept=".csv,.tsv,.txt,.xlsx" multiple style="display:none">'+
   '<button class="btn" id="inpick">Choose files</button>'+
   '<span class="say">or drag them here. Several at once is fine. Comma separated, tab separated, text or Excel. Everything is read in this browser and nothing is uploaded.</span></div>'+
   '<div class="btnrow"><button class="btn sec" id="inclear">Clear the record</button><span class="err" id="insay"></span></div></section>'+
-  (!log.length?'<div class="empty">Nothing read yet. Drop a file above and the tower will tell you what it found before it does anything with it.</div>'
-   :log.map(e=>'<section class="card"><div class="lab">'+esc(e.name)+'</div>'+
-     '<p class="say" style="margin-top:8px"><b>'+e.rows+'</b> rows and <b>'+e.cols+'</b> columns read'+(e.truncated?' <b style="color:var(--amber)">(the file was longer and was cut)</b>':'')+'.</p>'+
-     (!e.targets||!e.targets.length?'<p class="say" style="margin-top:8px">Nothing here matched anything the tower knows. The header row began: <span class="say">'+esc((e.head||[]).slice(0,10).join(' \u00b7 '))+'</span></p>'
-      :'<table style="margin-top:10px"><thead><tr><th>Read as</th><th>How sure</th><th class="num">Loaded</th><th>Columns recognised</th><th>Expected, not found</th><th></th></tr></thead><tbody>'+
-      e.targets.map(t=>'<tr><td><b>'+esc(t.as)+'</b></td><td><span class="badge '+(t.conf==='confident'?'g':'n')+'">'+esc(t.conf)+'</span></td>'+
-        '<td class="num">'+(t.loaded?'<b>'+t.loaded+'</b>':'<b style="color:var(--amber)">0</b>')+'</td>'+
-        '<td class="say">'+(t.matched.length?esc(t.matched.join(', ')):'none')+'</td>'+
-        '<td class="say">'+(t.missing.length?esc(t.missing.join(', ')):'\u2014')+'</td>'+
-        '<td><a class="btn sec" href="'+t.go+'">Open '+esc(t.screen)+'</a></td></tr>').join('')+'</tbody></table>')+
-     '<p class="say" style="margin-top:10px"><b>Header row as it came:</b> <span class="say">'+esc((e.head||[]).slice(0,14).join(' \u00b7 '))+((e.head||[]).length>14?' \u2026':'')+'</span></p>'+
-     (e.targets&&e.targets.some(t=>!t.loaded)?'<p class="note" style="margin-top:10px">A destination that loaded nothing matched on its signature but could not read the rows. That is a fault in the reader, not in the file: open that screen and the message there says what it was looking for.</p>':'')+
-     '</section>').join(''))+
+
+  (o?'<section class="card"><div class="lab">The shipments, as they stand</div>'+
+    bigNums([
+      [String(o.tr||o.bk||0),'Shipments read',(o.tr?'in the main leg data':'bookings only'),''],
+      [String(o.st.miss||0),'Will miss the required date',o.tr?'on the arrival dates in the file':'no main leg data',o.st.miss?'dn':'up'],
+      [o.first&&o.last?esc(o.first.slice(5))+' to '+esc(o.last.slice(5)):'\u2013','Arrivals span',o.first&&o.last?'earliest to latest arrival':'no arrival dates read',''],
+      [String((o.notClosed||0)+(o.drafts||0)),'Not finished',(o.notClosed||0)+' not closed, '+(o.drafts||0)+' held as drafts',(o.notClosed||o.drafts)?'wa':'up']
+    ])+
+    (Object.keys(o.lanes||{}).length?barsH(Object.keys(o.lanes).sort((a,b)=>o.lanes[b]-o.lanes[a]).slice(0,6)
+      .map(l=>[l,o.lanes[l],'var(--blue)']),{title:'Busiest lanes'}):'')+
+    (Object.keys(o.modes||{}).length>1?donut(Object.keys(o.modes).map((m,i)=>[m,o.modes[m],['var(--blue)','var(--mute)','var(--green)','var(--amber)'][i%4]]),{centreLab:'BY MODE'}):'')+
+    (o.unplaced?'<p class="note" style="margin-top:11px">'+o.unplaced+' shipment'+(o.unplaced===1?'':'s')+' could not be placed on the map, because the origin or destination did not resolve to a port I know. They are counted in every figure here.</p>':'')+
+    '</section>':'')+
+
+  '<section class="card"><div class="lab">What I found</div>'+
+   (!log.length&&!chat.length
+    ?'<div class="chat">'+bub('ct','<p>Nothing read yet. Drop a file above and I will tell you what I think it is, and what I did with it, before you have to go looking.</p>')+'</div>'
+    :'<div class="chat">'+
+      log.slice().reverse().map(e=>
+        bub('me','<p>'+esc(e.name)+'</p>')+
+        bub('ct','<p>'+inSummary(e)+'</p>'+
+          ((e.targets||[]).filter(t=>t.loaded).length
+            ?'<p class="qt">'+(e.targets||[]).filter(t=>t.loaded).map(t=>'<a href="'+t.go+'">Open '+esc(t.screen)+'</a>').join(' \u00b7 ')+'</p>':''))
+      ).join('')+
+      chat.map(c=>bub(c.me?'me':'ct','<p>'+(c.me?esc(c.q):c.a)+'</p>')).join('')+
+     '</div>')+
+   '<div class="asks">'+ASKS.map((q,i)=>'<button class="ask" data-ask="'+i+'">'+esc(q)+'</button>').join('')+'</div>'+
+   '<div class="row3" style="margin-top:11px"><input id="inask" style="flex:1;min-width:240px" placeholder="Or ask it yourself"><button class="btn sec" id="inaskgo">Ask</button></div>'+
+   '<p class="note" style="margin-top:10px">There is no language model in this page and there will not be one, because that would mean sending your files to somebody else\u2019s server. Every answer above is computed from what was actually read, which is why it can tell you what it could not read as readily as what it could.</p>'+
+   '</section>'+
+
   '<section class="card"><div class="lab">What it recognises</div>'+
   '<table style="margin-top:8px"><thead><tr><th>Kind of file</th><th>What gives it away</th><th>Where it goes</th></tr></thead><tbody>'+
   SCHEMAS.map(s=>'<tr><td><b>'+esc(s.n)+'</b></td><td class="say">'+esc(s.fields.slice(0,4).map(f=>f[1]).join(', '))+'</td><td class="say">'+esc(s.screen)+'</td></tr>').join('')+
   '</tbody></table>'+
-  '<p class="note" style="margin-top:12px">Nothing is guessed from the file name, because a file name is whatever somebody typed. A wide operational report is rarely one kind of file, so every schema whose markers are present is fed, not only the best scoring one.</p></section>';
+  '<p class="note" style="margin-top:12px">Nothing is guessed from the file name, because a file name is whatever somebody typed. A wide operational report is rarely one kind of file, so it is offered to every destination that recognises part of it.</p></section>';
 };
 WIRE.intake=()=>{
   const take=files=>{
@@ -3655,11 +3793,25 @@ WIRE.intake=()=>{
   };
   $('inpick').onclick=()=>$('infile').click();
   $('infile').onchange=e=>{if(e.target.files&&e.target.files.length)take(Array.from(e.target.files));};
-  $('inclear').onclick=()=>{S.in.log=[];save();render();};
+  $('inclear').onclick=()=>{S.in.chat=[];S.in.log=[];save();render();};
   const dz=$('indrop');
   if(dz){['dragenter','dragover'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.add('over');}));
    ['dragleave','drop'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.remove('over');}));
    dz.addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length)take(Array.from(e.dataTransfer.files));});}
+  const put=q=>{
+    if(!q)return;
+    if(!Array.isArray(S.in.chat))S.in.chat=[];
+    S.in.chat.push({me:true,q:q});
+    S.in.chat.push({me:false,a:inAnswer(q)});
+    S.in.chat=S.in.chat.slice(-24);
+    save();render();
+    const c=document.querySelectorAll('.chat .cmsg');
+    if(c.length)c[c.length-1].scrollIntoView({block:'nearest'});
+  };
+  document.querySelectorAll('.ask').forEach(b=>b.onclick=()=>put(ASKS[+b.dataset.ask]));
+  const go=$('inaskgo'),box=$('inask');
+  if(go)go.onclick=()=>{const v=box.value.trim();box.value='';put(v);};
+  if(box)box.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const v=box.value.trim();box.value='';put(v);}};
 };
 
 /* ---------- BOARD VIEW ---------- */
