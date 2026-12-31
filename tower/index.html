@@ -208,7 +208,7 @@ h1{letter-spacing:-.025em}
   <nav class="side">
     <div><div class="ttl">Control tower</div><div class="sub" id="client">No client loaded</div></div>
     <div class="nav" id="nav"></div>
-    <div class="foot"><button class="btn sec" id="themebtn" style="width:100%;margin-bottom:14px">Switch to daylight</button>Agent supervised by<br>I. Chua<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">Nothing you paste leaves this browser. Events, rules and the log are held on this device only, and clearing the queue clears them.</div></div>
+    <div id="savewarn"></div><div class="foot"><button class="btn sec" id="themebtn" style="width:100%;margin-bottom:14px">Switch to daylight</button>Agent supervised by<br>I. Chua<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)">Nothing you paste leaves this browser. Events, rules and the log are held on this device only, and clearing the queue clears them.</div></div>
   </nav>
   <main class="main" id="main" aria-live="polite"></main>
 </div>
@@ -439,7 +439,27 @@ if(!Array.isArray(S.in.log))S.in.log=[];
 if(!S.rev||typeof S.rev!=='object')S.rev={snaps:[]};
 if(!Array.isArray(S.rev.snaps))S.rev.snaps=[];
 if(!S.inv.cfg)S.inv.cfg={codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6};
-const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
+const SHOW=200, KEEP=2000;
+let saveState='ok';
+function boundedState(){
+  const c=Object.assign({},S);
+  c.queue=(S.queue||[]).slice(0,KEEP);
+  c.tr=Object.assign({},S.tr||{},{rows:((S.tr||{}).rows||[]).slice(0,KEEP)});
+  c.cl=Object.assign({},S.cl||{},{rows:((S.cl||{}).rows||[]).slice(0,KEEP)});
+  c.bk=Object.assign({},S.bk||{},{list:((S.bk||{}).list||[]).slice(0,KEEP)});
+  c.al=Object.assign({},S.al||{},{rows:((S.al||{}).rows||[]).slice(0,KEEP)});
+  c.inv=Object.assign({},S.inv||{},{lines:((S.inv||{}).lines||[]).slice(0,KEEP)});
+  c.in=Object.assign({},S.in||{},{log:((S.in||{}).log||[]).slice(0,20)});
+  return c;
+}
+const save=()=>{
+  try{localStorage.setItem(LS,JSON.stringify(S));saveState='ok';return;}catch(e){}
+  try{localStorage.setItem(LS,JSON.stringify(boundedState()));saveState='partial';return;}catch(e){}
+  saveState='failed';
+};
+function moreNote(shown,total,what){
+  return total>shown?'<p class="note" style="margin-top:12px">Showing the first '+shown+' of <b>'+total.toLocaleString('en-US')+'</b> '+what+'. The rest are counted in every figure on this page but not drawn, because a browser cannot paint a hundred thousand rows and a person cannot read them.</p>':'';
+}
 function applyTheme(){document.body.classList.toggle('lite',S.lite===true);}
 
 const $=id=>document.getElementById(id);
@@ -509,7 +529,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, flow:0, intake:0, board:0, review:0, actions:(typeof actDerived==='function'?actDerived().length+(S.act.manual||[]).filter(m=>!m.done).length:0), booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, flow:0, intake:0, board:0, review:0, actions:(S.act&&S.act.manual?S.act.manual.filter(m=>!m.done).length:0)+S.gaps.open, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -521,7 +541,17 @@ function nav(){
 }
 const route=()=>{const h=(location.hash||'#command').slice(1);return SCREENS.some(s=>s.k===h)?h:'command';};
 function stamp(){const e=$('client');if(!e)return;const n=S.queue.length;if(!n){e.textContent='No client loaded';return;}e.innerHTML='<span class="live"><i></i>'+(S.sample?'Sample day':'Live')+'</span>'+'<span style="color:var(--faint);margin-left:8px">'+n+' event'+(n===1?'':'s')+'</span>';}
-function render(){applyTheme();nav();const f=VIEW[route()];$('main').innerHTML=f?f():'';if(WIRE[route()])WIRE[route()]();stamp();window.scrollTo({top:0,behavior:'instant'});}
+function saveBanner(){
+  const e=$('savewarn');if(!e)return;
+  if(saveState==='ok'){e.innerHTML='';return;}
+  const partial=saveState==='partial';
+  e.innerHTML='<div class="box" style="border-color:var(--amberln);background:var(--amberbg);padding:10px 12px;margin-bottom:12px">'+
+   '<div class="lab" style="color:var(--amber)">'+(partial?'Saved in part only':'Not saved')+'</div>'+
+   '<div class="say" style="margin-top:4px;line-height:1.5">'+(partial
+     ?'The browser store is full, so only the most recent '+KEEP.toLocaleString('en-US')+' records of each kind were kept. What is on screen is complete; what survives a refresh is not.'
+     :'The browser store refused the write. Nothing on this page will survive a refresh. Export what you need before reloading.')+'</div></div>';
+}
+function render(){applyTheme();nav();saveBanner();const f=VIEW[route()];$('main').innerHTML=f?f():'';if(WIRE[route()])WIRE[route()]();stamp();window.scrollTo({top:0,behavior:'instant'});}
 addEventListener('hashchange',render);
 addEventListener('DOMContentLoaded',()=>{const b=document.getElementById('themebtn');if(b)b.onclick=()=>{S.lite=!S.lite;save();applyTheme();b.textContent=S.lite?'Switch to the operations wall':'Switch to daylight';render();};});
 function head(eyebrow,title,lede,right){
@@ -941,7 +971,7 @@ VIEW.ledger=()=>{
   return head('Every exception has a price','Cost','Cost booked against cause and party as it happens, so the next negotiation opens with a number rather than an impression.')+
   tiles([['Booked',money(tot)],['Recoverable',money(rec)],['Entries',S.ledger.length]])+
   '<section class="card"><div class="lab">Book a cost</div>'+
-  '<div class="row3" style="margin-top:9px"><input id="lref" list="lrefs" placeholder="Shipment ref"><datalist id="lrefs">'+(S.queue||[]).map(q=>'<option value="'+esc(q.id)+'">').join('')+'</datalist><input id="lcause" placeholder="Cause, e.g. supplier document delay"><input id="lparty" placeholder="Party, e.g. Supplier"><input id="lamt" placeholder="Amount USD" inputmode="decimal"></div>'+
+  '<div class="row3" style="margin-top:9px"><input id="lref" list="lrefs" placeholder="Shipment ref"><datalist id="lrefs">'+(S.queue||[]).slice(0,300).map(q=>'<option value="'+esc(q.id)+'">').join('')+'</datalist><input id="lcause" placeholder="Cause, e.g. supplier document delay"><input id="lparty" placeholder="Party, e.g. Supplier"><input id="lamt" placeholder="Amount USD" inputmode="decimal"></div>'+
   '<div class="btnrow"><label class="say"><input type="checkbox" id="lrec" style="width:auto;margin-right:6px">Recoverable</label><button class="btn" id="ladd">Book it</button><span class="err" id="lsay"></span></div></section>'+
   (S.ledger.length?
    '<div class="row3"><section class="card" style="flex:1;min-width:280px"><div class="lab">By cause</div><div style="margin-top:10px">'+
@@ -1489,7 +1519,7 @@ VIEW.close=()=>{
     '<div class="note" style="margin-top:9px">Four invented shipments, one of them closed properly and three not.</div></div>'
    :'<section class="card"><div class="lab">Where each shipment stands</div>'+
     '<table style="margin-top:8px"><thead><tr><th>Ref</th><th>Discharged</th><th>Gated out</th><th>Final leg</th><th>Delivered</th><th>POD</th><th>Empty back</th><th class="num">Demurrage</th><th class="num">Detention</th><th>Standing</th></tr></thead><tbody>'+
-    l.map((s,i)=>{
+    l.slice(0,SHOW).map((s,i)=>{
       const st=states[i],c=clocks[i];
       const d=(v,warn)=>v?esc(v):'<span class="badge '+(warn?'a':'n')+'">'+(warn?'open':'\u2014')+'</span>';
       return '<tr><td><b>'+esc(s.ref)+'</b><div class="say">'+esc(s.mode||'')+'</div></td>'+
@@ -1500,6 +1530,7 @@ VIEW.close=()=>{
       '<td class="num">'+(c.det?'<b style="color:var(--amber)">'+c.det+'d</b><div class="say">'+money(c.detCost)+'</div>':'0')+'</td>'+
       '<td>'+(st.closed?'<span class="badge g">Closed</span>':'<span class="badge a">Open</span><div class="say">'+esc(st.missing.join(', '))+'</div>')+'</td></tr>';
     }).join('')+'</tbody></table>'+
+    moreNote(Math.min(SHOW,l.length),l.length,'shipments')+
     '<p class="note" style="margin-top:12px">A shipment marked delivered is not a closed shipment. Detention runs until the empty is back on the quay, and the file is usually shut at delivery, so the invoice arrives three weeks later with nobody owning it. The column that matters is the last one.</p></section>')+
   '<section class="card"><div class="lab">What closes the chain</div>'+
   '<table style="margin-top:8px"><thead><tr><th>Mode</th><th>Closed when</th><th>The thing that is missed</th></tr></thead><tbody>'+
@@ -1591,7 +1622,7 @@ VIEW.transit=()=>{
     '<div class="note" style="margin-top:9px">Four invented shipments, three ocean and one air. Add an announced event on the Risk screen and the exposure column fills.</div></div>'
    :'<section class="card"><div class="lab">In transit</div>'+
     '<table style="margin-top:8px"><thead><tr><th>Ref</th><th>Lane</th><th>Promised</th><th>Carrier ETA</th><th>Adjusted</th><th>Needed</th><th>Standing</th><th>Exposure</th></tr></thead><tbody>'+
-    l.map((s,i)=>{
+    l.slice(0,SHOW).map((s,i)=>{
       const st=trState(s),adj=trAdjusted(s),ex=trExposure(s);
       const slip=(s.promised&&s.eta)?dayDiff(s.eta,s.promised):null;
       const band=st.k==='miss'?'a':st.k==='tight'?'n':st.k==='ok'?'g':'n';
@@ -1609,6 +1640,7 @@ VIEW.transit=()=>{
        '<button class="btn sec" data-tra="'+i+'">Apply</button>'+
        (st.k==='miss'?'<button class="btn" data-trr="'+i+'">Raise as an exception</button>':'')+'</div></td></tr>';
     }).join('')+'</tbody></table>'+
+    moreNote(Math.min(SHOW,l.length),l.length,'shipments')+
     '<p class="note" style="margin-top:12px">The adjusted date is the carrier\u2019s date plus a number somebody owns, with the reason beside it. That is the honest form of a predictive arrival: a carrier ETA and a named allowance can both be argued with, and a model\u2019s number cannot. There is no AIS feed and no carrier API behind this page.</p></section>'+
     '<section class="card"><div class="lab">Reroute, if it is worth it</div>'+
     '<div class="row3" style="margin-top:9px"><input id="rrref" style="flex:1;min-width:170px" placeholder="Which shipment"><input id="rrwhat" style="flex:1;min-width:220px" placeholder="The option, e.g. discharge Antwerp, truck to site">'+
@@ -2150,11 +2182,12 @@ VIEW.booking=()=>{
     Object.keys(S.bk.tmpl).map(k=>'<tr><td><b>'+esc(S.bk.tmpl[k].name)+'</b></td><td>'+Object.keys(S.bk.tmpl[k].map).length+'</td><td><button class="btn sec" data-tdel="'+esc(k)+'">Forget</button></td></tr>').join('')+
     '</tbody></table><p class="note" style="margin-top:12px">A template is matched on the header row. The same file next month is read without anyone mapping it again, which is what moves a client from tier three to tier two.</p></section>':'')+
   (l.length?'<section class="card"><div class="lab">Booking records</div><table style="margin-top:8px"><thead><tr><th>Reference</th><th>Parties</th><th>Lane</th><th>Cargo ready</th><th>Tier</th><th></th></tr></thead><tbody>'+
-    l.map(b=>'<tr><td><b>'+esc(b.f.ref||'\u2014')+'</b></td><td>'+esc(b.f.shipper||'\u2014')+' \u2192 '+esc(b.f.consignee||'\u2014')+'</td>'+
+    l.slice(0,SHOW).map(b=>'<tr><td><b>'+esc(b.f.ref||'\u2014')+'</b></td><td>'+esc(b.f.shipper||'\u2014')+' \u2192 '+esc(b.f.consignee||'\u2014')+'</td>'+
       '<td>'+esc(b.f.origin||'\u2014')+' \u2192 '+esc(b.f.destination||'\u2014')+'</td><td>'+esc(b.f.cargoReady||'\u2014')+'</td>'+
       '<td><span class="badge '+(b.tier===3?'a':'b')+'">Tier '+b.tier+'</span></td>'+
       '<td>'+(b.missing.length?'<span class="badge a">Draft</span> <span class="say">missing '+esc(b.missing.join(', '))+'</span>':'<span class="badge g">Booked</span>')+'</td></tr>').join('')+
     '</tbody></table>'+
+    moreNote(Math.min(SHOW,l.length),l.length,'booking records')+
     (drafts?'<p class="note" style="margin-top:12px">A draft is not a booking. '+drafts+' record'+(drafts===1?'':'s')+' reached the tower without a field it needs, so the tower holds it and raises the gap rather than inventing the value. Rule 1 \u2014 a booking is a commitment, and the tower does not make commitments on the customer\u2019s behalf.</p>':'')+
     '</section>'
    :'<div class="empty">No bookings read yet. Paste a file above, or '+'<button class="btn" id="bksample2" style="margin-top:12px;display:block">Load a sample file</button>'+'<div class="note" style="margin-top:9px">The sample is six invented bookings, two of them deliberately incomplete.</div></div>')+
@@ -2605,7 +2638,17 @@ function actDerived(){
   if(noBasis)add('KPI','\u2014','Agree the basis for '+noBasis+' measure'+(noBasis===1?'':'s'),'A measure with no agreed basis is two numbers waiting for a meeting','med');
   CHAIN.filter(c=>!c.r.length).forEach(c=>
     add('Chain',c.s,'Write a rule for '+c.s.toLowerCase(),c.q,'low'));
-  return a;
+  // one line per shipment is a report, not an action list
+  const by={};a.forEach(x=>{(by[x.src]=by[x.src]||[]).push(x);});
+  const out=[];
+  Object.keys(by).forEach(k=>{
+    const g=by[k];
+    if(g.length<=20){out.push.apply(out,g);return;}
+    out.push({id:k+'|bulk',src:k,ref:'\u2014',sev:g[0].sev,
+      what:g.length.toLocaleString('en-US')+' open items on '+k,
+      why:'Too many to list one by one. Open '+k+' and work them there. The first is: '+g[0].what});
+  });
+  return out;
 }
 const SEV={high:['a','Now'],med:['n','Soon'],low:['n','When it suits']};
 VIEW.actions=()=>{
@@ -2700,7 +2743,7 @@ VIEW.flow=()=>{
   (!refs.length?'<div class="empty">Nothing loaded. Run the samples on Booking, Main leg, Close-out and Invoice and this fills in.</div>'
    :'<section class="card"><div class="lab">Every reference the tower holds</div>'+
     '<table style="margin-top:8px"><thead><tr><th>Reference</th>'+STAGES.map(s=>'<th>'+esc(s[1])+'</th>').join('')+'<th class="num">Stages</th></tr></thead><tbody>'+
-    refs.map(r=>{
+    refs.slice(0,SHOW).map(r=>{
       const d=m[r],n=STAGES.filter(s=>flowCell(s[0],d)).length;
       return '<tr><td><b>'+esc(r)+'</b></td>'+
       STAGES.map(s=>{const c=flowCell(s[0],d);
