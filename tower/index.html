@@ -2703,16 +2703,25 @@ function clClocks(s,cfg){
   const now=T0();
   const dem=(s.disch)?Math.max(0,(dayDiff(s.gate||now,s.disch)||0)-cfg.demFree):0;
   const det=(s.gate)?Math.max(0,(dayDiff(s.empty||now,s.gate)||0)-cfg.detFree):0;
-  const air=/air/i.test(s.mode||'');
-  return {dem:dem,det:air?0:det,demCost:dem*cfg.demRate,detCost:(air?0:det)*cfg.detRate,air:air};
+  /* detention is equipment held too long. no container, no detention. */
+  const air=/air|awb|flight/i.test(s.mode||'');
+  const container=/sea|ocean|fcl|lcl|vessel|container/i.test(String(s.mode||''));
+  const d2=container?det:0;
+  return {dem:dem,det:d2,demCost:dem*cfg.demRate,detCost:d2*cfg.detRate,air:air,container:container};
 }
 function clState(s){
-  const air=/air/i.test(s.mode||'');
+  /* only a container movement leaves an empty to bring back. the rule was
+     written as "not air", which quietly held every road and rail shipment
+     open for equipment it never had. ocean closes on the empty, everything
+     else closes on the proof of delivery. */
+  const m=String(s.mode||'');
+  const air=/air|awb|flight/i.test(m);
+  const container=/sea|ocean|fcl|lcl|vessel|container/i.test(m);
   const missing=[];
   if(!s.deliv)missing.push('not delivered');
   if(!s.pod)missing.push('no proof of delivery');
-  if(!air&&!s.empty)missing.push('empty not returned');
-  return {closed:!missing.length,missing:missing,air:air};
+  if(container&&!s.empty)missing.push('empty not returned');
+  return {closed:!missing.length,missing:missing,air:air,container:container};
 }
 function clSample(){
  const d=n=>{const x=new Date();x.setDate(x.getDate()-n);return x.toISOString().slice(0,10);};
@@ -2753,7 +2762,7 @@ VIEW.close=()=>{
       return '<tr><td><b>'+esc(s.ref)+'</b><div class="say">'+esc(s.mode||'')+'</div></td>'+
       '<td>'+d(s.disch)+'</td><td>'+d(s.gate,!!s.disch&&!s.gate)+'</td><td class="say">'+esc(s.leg||'\u2014')+'</td>'+
       '<td>'+d(s.deliv,!!s.gate&&!s.deliv)+'</td><td>'+d(s.pod,!!s.deliv&&!s.pod)+'</td>'+
-      '<td>'+(c.air?'<span class="say">n/a, air</span>':d(s.empty,!!s.deliv&&!s.empty))+'</td>'+
+      '<td>'+(!c.container?'<span class="say">n/a, no container</span>':d(s.empty,!!s.deliv&&!s.empty))+'</td>'+
       '<td class="num">'+(c.dem?'<b style="color:var(--amber)">'+c.dem+'d</b><div class="say">'+money(c.demCost)+'</div>':'0')+'</td>'+
       '<td class="num">'+(c.det?'<b style="color:var(--amber)">'+c.det+'d</b><div class="say">'+money(c.detCost)+'</div>':'0')+'</td>'+
       '<td>'+(st.closed?'<span class="badge g">Closed</span>':'<span class="badge a">Open</span><div class="say">'+esc(st.missing.join(', '))+'</div>')+'</td></tr>';
