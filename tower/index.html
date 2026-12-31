@@ -256,6 +256,14 @@ body.wall .top,body.wall .stamp{display:none}
 .wli .tx b{display:block;font-weight:500;font-size:13.5px;color:var(--ink);line-height:1.4}
 .wli .tx span{display:block;font-size:11.5px;color:var(--mute);margin-top:3px;line-height:1.45}
 @media(max-width:900px){.wgrid{grid-template-columns:minmax(0,1fr)}.wkpi .n{font-size:34px}}
+
+.navg{display:flex;align-items:center;gap:7px;width:100%;background:none;border:0;padding:9px 10px 7px;margin-top:3px;cursor:pointer;
+ font:600 10px/1 Inter,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);text-align:left}
+.navg:hover{color:var(--mute)}
+.navgc{display:inline-block;transition:transform .15s;font-size:13px;line-height:1}
+.navg.open .navgc{transform:rotate(90deg)}
+.navg .cnt{margin-left:auto}
+.navl{display:flex;flex-direction:column}
 </style>
 </head>
 <body>
@@ -663,13 +671,45 @@ const SCREENS=[
 function counts(){
   return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, brief:0, ruleset:0, workspace:0, chain:0, flow:0, intake:0, board:0, review:0, actions:(S.act&&S.act.manual?S.act.manual.filter(m=>!m.done).length:0)+S.gaps.open, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
+/* twenty-six screens in one list is not navigation. grouped by when you
+   would open them, in the order work actually happens. */
+const NAVGROUPS=[
+ ['Today',            ['command','brief','actions','queue']],
+ ['The shipment',     ['chain','flow','booking','docs','alloc','spot','transit','close','invoice']],
+ ['Money and risk',   ['dd','ledger','cost','risk']],
+ ['The account',      ['kpi','review','board']],
+ ['How it is set up', ['intake','ruleset','decisions','gaps','workspace','pitch']]
+];
+function navGroups(){
+  const placed={};NAVGROUPS.forEach(g=>g[1].forEach(k=>{placed[k]=1;}));
+  const left=SCREENS.filter(s=>!placed[s.k]).map(s=>s.k);
+  /* a screen added later must never vanish from the sidebar */
+  return left.length?NAVGROUPS.concat([['Everything else',left]]):NAVGROUPS;
+}
 function nav(){
-  const c=counts(),cur=route();
-  $('nav').innerHTML=SCREENS.map(s=>{
-    const n=c[s.k];
-    const badge=n?('<i class="cnt'+(s.k==='gaps'?' a':'')+'">'+n+'</i>'):'';
-    return '<a href="#'+s.k+'"'+(cur===s.k?' class="on"':'')+'>'+esc(s.n)+badge+'</a>';
+  const c=counts(),cur=route(),groups=navGroups();
+  if(!S.navOpen||typeof S.navOpen!=='object')S.navOpen={};
+  $('nav').innerHTML=groups.map((g,gi)=>{
+    const keys=g[1].filter(k=>SCREENS.some(s=>s.k===k));
+    const here=keys.indexOf(cur)>=0;
+    const open=here||S.navOpen[gi]===true;
+    const tot=keys.reduce((a,k)=>a+(c[k]||0),0);
+    const head='<button class="navg'+(open?' open':'')+'" data-g="'+gi+'">'+
+      '<span class="navgc">\u203a</span>'+esc(g[0])+
+      (tot&&!open?'<i class="cnt">'+tot+'</i>':'')+'</button>';
+    if(!open)return head;
+    return head+'<div class="navl">'+keys.map(k=>{
+      const s=SCREENS.find(x=>x.k===k),n=c[k];
+      const badge=n?('<i class="cnt'+(k==='gaps'?' a':'')+'">'+n+'</i>'):'';
+      return '<a href="#'+k+'"'+(cur===k?' class="on"':'')+'>'+esc(s.n)+badge+'</a>';
+    }).join('')+'</div>';
   }).join('');
+  $('nav').querySelectorAll('.navg').forEach(b=>b.onclick=()=>{
+    const gi=b.dataset.g,keys=groups[gi][1];
+    /* the group holding the screen you are on stays open; close it by leaving it */
+    if(keys.indexOf(route())>=0)return;
+    S.navOpen[gi]=!(S.navOpen[gi]===true);save();nav();
+  });
 }
 const route=()=>{const h=(location.hash||'#command').slice(1);return (SCREENS.some(s=>s.k===h)||VIEW[h])?h:'command';};
 function stamp(){const e=$('client');if(!e)return;const n=S.queue.length;if(!n){e.textContent='No client loaded';return;}e.innerHTML='<span class="live"><i></i>'+(S.sample?'Sample day':'Live')+'</span>'+'<span style="color:var(--faint);margin-left:8px">'+n+' event'+(n===1?'':'s')+'</span>';}
