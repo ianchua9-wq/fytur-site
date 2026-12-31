@@ -529,7 +529,7 @@ if(!WS.list.some(w=>w.slug===WS.active))WS.active=WS.list[0].slug;
 function wsSave(){try{localStorage.setItem(WSK,JSON.stringify(WS));}catch(e){}}
 function wsName(){const w=WS.list.find(x=>x.slug===WS.active);return w?w.name:'First account';}
 const LS=wsKey(WS.active);
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],rs:{over:{},add:[],retired:{},log:[]},bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},hist:[],in:{log:[],chat:[]},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],rs:{over:{},add:[],retired:{},log:[]},bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},hist:[],in:{log:[],chat:[],seen:{}},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
 if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
@@ -557,6 +557,7 @@ if(!S.tar||typeof S.tar!=='object')S.tar={rows:[],total:0};
 if(!Array.isArray(S.tar.rows))S.tar.rows=[];
 if(!S.in||typeof S.in!=='object')S.in={log:[]};
 if(!Array.isArray(S.in.chat))S.in.chat=[];
+if(!S.in.seen||typeof S.in.seen!=='object')S.in.seen={};
 if(!Array.isArray(S.in.log))S.in.log=[];
 if(!S.rev||typeof S.rev!=='object')S.rev={snaps:[]};
 if(!Array.isArray(S.hist))S.hist=[];
@@ -797,7 +798,7 @@ function saveBanner(){
 }
 function render(){applyTheme();nav();saveBanner();const f=VIEW[route()];$('main').innerHTML=f?f():'';if(WIRE[route()])WIRE[route()]();stamp();window.scrollTo({top:0,behavior:'instant'});}
 addEventListener('hashchange',render);
-addEventListener('DOMContentLoaded',()=>{fileRestore().then(()=>{if(route()==='workspace')render();});const b=document.getElementById('themebtn');if(b)b.onclick=()=>{S.lite=!S.lite;save();applyTheme();b.textContent=S.lite?'Switch to the operations wall':'Switch to daylight';render();};});
+addEventListener('DOMContentLoaded',()=>{fileRestore().then(()=>{if(route()==='workspace')render();});dirRestore().then(()=>{if(route()==='intake'){render();if(dirState==='connected')dirScan().then(n=>{if(n)render();});}});const b=document.getElementById('themebtn');if(b)b.onclick=()=>{S.lite=!S.lite;save();applyTheme();b.textContent=S.lite?'Switch to the operations wall':'Switch to daylight';render();};});
 function head(eyebrow,title,lede,right){
   return '<div class="top"><div><div class="eyebrow">'+esc(eyebrow)+'</div><h1>'+esc(title)+'</h1>'+
     (lede?'<div class="lede">'+esc(lede)+'</div>':'')+'</div>'+(right||'')+'</div>';
@@ -3726,6 +3727,23 @@ VIEW.intake=()=>{
   '<button class="btn" id="inpick">Choose files</button>'+
   '<span class="say">or drag them here. Several at once is fine. Comma separated, tab separated, text or Excel. Everything is read in this browser and nothing is uploaded.</span></div>'+
   '<div class="btnrow"><button class="btn sec" id="inclear">Clear the record</button><span class="err" id="insay"></span></div></section>'+
+  '<section class="card"><div class="lab">Or give me a folder and stop dropping things</div>'+
+   (dirAble()
+     ? '<p class="say" style="margin-top:9px;line-height:1.7;max-width:52em">Nominate a folder on your computer and I will read whatever appears in it. Save the carrier report or the booking file there, open this screen, and it is already in. I only read: nothing in that folder is written to, moved or deleted, and nothing leaves your machine.</p>'+
+       '<div class="box" style="margin-top:12px"><div class="lab">'+
+        (dirState==='connected'?'Watching a folder':dirState==='locked'?'Needs permission again':'No folder nominated')+'</div>'+
+        '<p class="say" style="margin-top:6px">'+
+        (dirState==='connected'?esc(dirSince())+'. I check when this screen opens, and whenever you ask.'
+         :dirState==='locked'?esc(dirErr||'A browser forgets folder permission when the tab closes. One click restores it.')
+         :'Files have to be dropped by hand.')+'</p>'+
+        '<div class="btnrow">'+
+        (dirState==='connected'?'<button class="btn" id="dcheck">Check the folder now</button><button class="btn sec" id="ddetach">Stop watching</button>'
+         :dirState==='locked'?'<button class="btn" id="dgrant">Give permission again</button><button class="btn sec" id="ddetach">Forget that folder</button>'
+         :'<button class="btn" id="dattach">Choose the folder</button>')+
+        '<span class="err" id="dsay"></span></div></div>'+
+       '<p class="note" style="margin-top:10px">A file is read once. I remember what I have already taken by its name, size and the time it was last changed, so re-saving a report brings the new version in and opening this screen twice does not load the same day twice.</p>'
+     : '<p class="say" style="margin-top:9px;line-height:1.7;max-width:52em">This browser cannot watch a folder. Chrome, Edge and Opera can. In Safari or Firefox, drop the files above instead.</p>')+
+   '</section>'+
 
   (o?'<section class="card"><div class="lab">The shipments, as they stand</div>'+
     bigNums([
@@ -3763,37 +3781,114 @@ VIEW.intake=()=>{
   '</tbody></table>'+
   '<p class="note" style="margin-top:12px">Nothing is guessed from the file name, because a file name is whatever somebody typed. A wide operational report is rarely one kind of file, so it is offered to every destination that recognises part of it.</p></section>';
 };
-WIRE.intake=()=>{
-  const take=files=>{
-    sayTo('insay','');
-    const next=i=>{
-      if(i>=files.length){save();render();return;}
-      const f=files[i];
-      readAnyFile(f).then(text=>{
-        const p=parseCSV(text,MAXROWS);
-        if(!p||p.rows.length<2){S.in.log.unshift({name:f.name,rows:0,cols:0,head:[],targets:[]});return next(i+1);}
-        const hd=p.rows[0].map(x=>String(x||'').trim());
-        const r=classify(hd);
-        const top=r[0]?r[0].score:0;
-        let picks=r.filter(x=>x.sigs>=2&&x.score>=top*0.55);
-        if(!picks.length&&r[0]&&r[0].sigs>=1)picks=[r[0]];
-        const targets=picks.map(x=>{
-          let loaded=0;
-          try{loaded=x.s.run(text)||0;}catch(e){loaded=0;}
-          const kp=lastKept[x.s.screen]||lastKept[x.s.k]||null;
-          return {as:x.s.n,screen:x.s.screen,go:x.s.go,conf:x.sigs>=2?'confident':'likely',
-                  loaded:loaded,kept:kp?kp.kept:null,readTotal:kp?kp.total:null,matched:x.matched,missing:x.missing};
-        });
-        S.in.log.unshift({name:f.name,rows:p.rows.length-1,cols:hd.length,head:hd,
-          truncated:!!p.truncated,targets:targets});
-        next(i+1);
-      }).catch(e=>{sayTo('insay',f.name+': '+(e.message||'could not be read'));next(i+1);});
-    };
-    next(0);
+/* one ingest path, used by a drop, a file picker and a watched folder alike */
+function intakeFiles(files,done){
+  const next=i=>{
+    if(i>=files.length){save();render();if(done)done();return;}
+    const f=files[i];
+    readAnyFile(f).then(text=>{
+      const p=parseCSV(text,MAXROWS);
+      if(!p||p.rows.length<2){S.in.log.unshift({name:f.name,rows:0,cols:0,head:[],targets:[]});return next(i+1);}
+      const hd=p.rows[0].map(x=>String(x||'').trim());
+      const r=classify(hd);
+      const top=r[0]?r[0].score:0;
+      let picks=r.filter(x=>x.sigs>=2&&x.score>=top*0.55);
+      if(!picks.length&&r[0]&&r[0].sigs>=1)picks=[r[0]];
+      const targets=picks.map(x=>{
+        let loaded=0;
+        try{loaded=x.s.run(text)||0;}catch(e){loaded=0;}
+        const kp=lastKept[x.s.screen]||lastKept[x.s.k]||null;
+        return {as:x.s.n,screen:x.s.screen,go:x.s.go,conf:x.sigs>=2?'confident':'likely',
+                loaded:loaded,kept:kp?kp.kept:null,readTotal:kp?kp.total:null,matched:x.matched,missing:x.missing};
+      });
+      S.in.log.unshift({name:f.name,rows:p.rows.length-1,cols:hd.length,head:hd,
+        truncated:!!p.truncated,targets:targets});
+      next(i+1);
+    }).catch(e=>{sayTo('insay',f.name+': '+(e.message||'could not be read'));next(i+1);});
   };
+  next(0);
+}
+/* ---- a folder the tower watches ----
+   the same disk permission as the file copy. the tower reads what appears
+   there, remembers what it has already read, and never writes to it. */
+let dirHandle=null,dirState='off',dirErr='',dirLast=0,dirBusy=false;
+const dirAble=()=>typeof window!=='undefined'&&!!window.showDirectoryPicker;
+const dirKey=()=>'inbox:'+WS.active;
+function dirRemember(x){return idbDo('readwrite',s=>s.put(x,dirKey()));}
+function dirRecall(){return idbDo('readonly',s=>s.get(dirKey()));}
+function dirForget(){return idbDo('readwrite',s=>s.delete(dirKey()));}
+const fileStamp=f=>f.name+'|'+f.size+'|'+(f.lastModified||0);
+async function dirAttach(){
+  if(!dirAble())throw new Error('This browser cannot watch a folder. Chrome, Edge and Opera can. Safari and Firefox cannot.');
+  const d=await window.showDirectoryPicker({mode:'read'});
+  dirHandle=d;dirState='connected';dirErr='';
+  await dirRemember(d);
+  return dirScan();
+}
+async function dirRestore(){
+  if(!dirAble())return;
+  try{
+    const d=await dirRecall();
+    if(!d)return;
+    dirHandle=d;
+    const p=await d.queryPermission({mode:'read'});
+    dirState=p==='granted'?'connected':'locked';
+  }catch(e){dirState='off';dirErr=e.message||'';}
+}
+async function dirGrant(){
+  if(!dirHandle)return;
+  const p=await dirHandle.requestPermission({mode:'read'});
+  dirState=p==='granted'?'connected':'locked';
+  if(dirState==='connected')await dirScan();
+}
+async function dirDetach(){
+  dirHandle=null;dirState='off';dirErr='';
+  try{await dirForget();}catch(e){}
+}
+async function dirScan(){
+  if(!dirHandle||dirState!=='connected'||dirBusy)return 0;
+  dirBusy=true;
+  try{
+    if(!S.in.seen||typeof S.in.seen!=='object')S.in.seen={};
+    const fresh=[];
+    for await (const [name,hdl] of dirHandle.entries()){
+      if(hdl.kind!=='file')continue;
+      if(!/\.(csv|tsv|txt|xlsx)$/i.test(name))continue;
+      const file=await hdl.getFile();
+      const st=fileStamp(file);
+      if(S.in.seen[st])continue;
+      S.in.seen[st]=today();
+      fresh.push(file);
+    }
+    const ks=Object.keys(S.in.seen);
+    if(ks.length>400)ks.slice(0,ks.length-400).forEach(k=>{delete S.in.seen[k];});
+    dirLast=Date.now();dirErr='';
+    if(fresh.length)await new Promise(res=>intakeFiles(fresh,res));
+    else save();
+    return fresh.length;
+  }catch(e){
+    dirState='locked';dirErr=e.message||'The folder could not be read.';return 0;
+  }finally{dirBusy=false;}
+}
+function dirSince(){
+  if(!dirLast)return 'not checked yet in this session';
+  const s=Math.round((Date.now()-dirLast)/1000);
+  return s<60?'checked '+s+' seconds ago':'checked '+Math.round(s/60)+' minutes ago';
+}
+WIRE.intake=()=>{
+  const take=files=>{sayTo('insay','');intakeFiles(files);};
+  if(dirState==='connected'&&!dirBusy&&Date.now()-dirLast>4000)dirScan().then(n=>{if(n)render();});
   $('inpick').onclick=()=>$('infile').click();
   $('infile').onchange=e=>{if(e.target.files&&e.target.files.length)take(Array.from(e.target.files));};
   $('inclear').onclick=()=>{S.in.chat=[];S.in.log=[];save();render();};
+  const da=$('dattach');
+  if(da)da.onclick=()=>{dirAttach().then(()=>render()).catch(e=>sayTo('dsay',e.message||'That folder could not be used.'));};
+  const dg=$('dgrant');
+  if(dg)dg.onclick=()=>{dirGrant().then(()=>render()).catch(e=>sayTo('dsay',e.message||'Permission was not given.'));};
+  const dc=$('dcheck');
+  if(dc)dc.onclick=()=>{dc.textContent='Checking\u2026';dirScan().then(n=>{render();if(!n)sayTo('dsay','Nothing new in the folder.');}).catch(()=>render());};
+  const dx=$('ddetach');
+  if(dx)dx.onclick=()=>{dirDetach().then(()=>render());};
   const dz=$('indrop');
   if(dz){['dragenter','dragover'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.add('over');}));
    ['dragleave','drop'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.remove('over');}));
