@@ -1497,6 +1497,23 @@ VIEW.wall=()=>{
      (fireRows.length?colsV(fireRows,{}):'<div class="empty" style="margin-top:14px">No rule has fired. Load a day into the Events screen.</div>')+
      '<p class="note" style="margin-top:10px">'+fired+' of '+rules.length+' rules fired. A rule the day did not need is not a rule you can delete.</p>'+
    '</div>'+
+   '<div class="wp full"><h4>Carrier service level</h4>'+
+     (function(){
+       const n=kpiNum(),c=n._counts||{};
+       const rows=SVC.map(s=>{
+         const v=n[s[0]],band=svcBand(s[0],v);
+         const col=band==='green'?'var(--green)':band==='red'?'var(--red)':band==='amber'?'var(--amber)':'var(--blue)';
+         return {k:s[0],name:s[1],unit:s[3],v:v,col:col,band:band};
+       });
+       const have=rows.filter(r=>r.v!=null);
+       if(!have.length)return '<div class="empty" style="margin-top:12px">No service data loaded. The main leg file can carry actual departure, actual arrival and the bill of lading date; load those and these six measure themselves.</div>';
+       return '<div class="wrow" style="margin-top:4px">'+rows.map(r=>
+         '<div class="wkpi"><div class="n" style="color:'+(r.v==null?'var(--faint)':r.col)+'">'+
+         (r.v==null?'\u2013':(r.unit==='%'?r.v+'%':r.v+(r.unit==='d'?'d':'')))+'</div>'+
+         '<div class="d">'+esc(r.name)+'</div>'+
+         '<div class="s">'+(r.v==null?'no source loaded':(r.band==='unset'?'no target agreed':'against your target'))+'</div></div>').join('')+'</div>';
+     })()+
+   '</div>'+
    (trend.length?'<div class="wp full"><h4>Rule coverage over time</h4>'+
      lineChart(trend,trendLabels,{title:'',h:170,w:900,fmt:v=>Math.round(v)+'%'})+'</div>':'')+
   '</div></div>';
@@ -1745,6 +1762,7 @@ function widgetFeed(){
     headline: f.nocover||f.trMiss
       ? [f.nocover?f.nocover+' uncovered':'' ,f.trMiss?f.trMiss+' will miss the date':''].filter(Boolean).join(' · ')
       : (f.high.length? f.high.length+' need a decision' : 'Nothing waiting'),
+    service: SVC.map(s=>{const v=kpiNum()[s[0]];return {k:s[1],v:(v==null?null:(s[3]==='%'?v+'%':v+(s[3]==='d'?'d':''))),band:svcBand(s[0],v)};}).filter(x=>x.v!=null),
     tiles:[
       {k:'Need a decision', v:String(f.high.length), tone:f.high.length?'warn':'good'},
       {k:'No rule covers',  v:String(f.nocover),     tone:f.nocover?'bad':'good'},
@@ -3070,7 +3088,12 @@ const TRF=[
  ['etd','Departed',[/\betd\b/i,/departed/i,/sailed/i]],
  ['promised','Promised arrival',[/promised/i,/original\s*eta/i,/planned\s*eta/i,/contract(ed)?\s*eta/i]],
  ['eta','Current arrival',[/current\s*eta/i,/\beta\b/i,/revised/i,/latest/i]],
- ['need','Required on site',[/required/i,/need(ed)?\s*(by|on)/i,/line\s*stop/i,/\brdd\b/i]]
+ ['need','Required on site',[/required/i,/need(ed)?\s*(by|on)/i,/line\s*stop/i,/\brdd\b/i]],
+ ['atd','Actual departure',[/actual\s*(time\s*of\s*)?departure/i,/\batd\b/i,/actual\s*sail/i,/sailed\s*on/i,/departure\s*actual/i]],
+ ['ata','Actual arrival',[/actual\s*(time\s*of\s*)?arrival/i,/\bata\b/i,/arrived\s*on/i,/arrival\s*actual/i,/discharged/i]],
+ ['bl','Bill of lading issued',[/\bb\/?l\b.*(issue|date)/i,/bill\s*of\s*lading.*(issue|date)/i,/final\s*bl/i,/\bmbl\b.*date/i,/document\s*issued/i]],
+ ['booked','Booking requested',[/booking\s*(request|placed|created)/i,/request(ed)?\s*(on|date)/i]],
+ ['confirmed','Booking confirmed',[/booking\s*confirm/i,/confirm(ed)?\s*(on|date)/i]]
 ];
 const dayDiff=(a,b)=>{const x=new Date(a+'T00:00:00'),y=new Date(b+'T00:00:00');
   return (isNaN(x)||isNaN(y))?null:Math.round((x-y)/86400000);};
@@ -3195,7 +3218,8 @@ function trRun(src){
   if(map.ref<0){sayTo('trsay','A reference column is needed.');return;}
   const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
   const rows=p.rows.slice(1).map(r=>({ref:g(r,'ref'),mode:g(r,'mode'),origin:g(r,'origin'),dest:g(r,'dest'),
-    vessel:g(r,'vessel'),etd:g(r,'etd'),promised:g(r,'promised'),eta:g(r,'eta'),need:g(r,'need'),adj:0,why:''}))
+    vessel:g(r,'vessel'),etd:g(r,'etd'),promised:g(r,'promised'),eta:g(r,'eta'),need:g(r,'need'),
+    atd:g(r,'atd'),ata:g(r,'ata'),bl:g(r,'bl'),booked:g(r,'booked'),confirmed:g(r,'confirmed'),adj:0,why:''}))
     .filter(r=>r.ref);
   if(!rows.length){sayTo('trsay','No shipments read from that file.');return;}
   keepNote('transit',Math.min(rows.length,KEEP),rows.length);
@@ -3212,7 +3236,8 @@ function kpiNum(){
   const hrs=al.filter(r=>r.hrs!=null);
   const dnd=(S.dd||[]).filter(r=>r.leg==='origin');
   const dndCost=dnd.reduce((a,r)=>a+r.exp,0),dndLate=dnd.filter(r=>r.days>0).length;
-  return {
+  const svc=svcNum();
+  return Object.assign({},svc,{
     confirmHrs:hrs.length?hrs.reduce((a,r)=>a+r.hrs,0)/hrs.length:null,
     allocHonoured:promised?Math.round(against/promised*100):null,
     planAdher:pl?Math.round(pb/pl*100):null,
@@ -3221,7 +3246,7 @@ function kpiNum(){
     cov:cov.pct, worked:q.length?Math.round(worked/q.length*100):null,
     gapsOpen:S.gaps.open, gapsClosed:S.gaps.adopted.length,
     priced:(S.ledger||[]).length, dndCost:dndCost, dndLate:dndLate, dndN:dnd.length
-  };
+  });
 }
 const KPIS=[
  ['customer','Customer','What the shipper is accountable for. These are the ones a provider is usually blamed for and cannot control.',[
@@ -3236,6 +3261,8 @@ const KPIS=[
   ['Equipment released on time','empty available against the agreed date',null,null],
   ['Vessel or flight departed to schedule','actual departure against the booked departure',null,null],
   ['Transit achieved against quoted','actual transit against the transit sold',null,null]]],
+ ['service','Carrier service level','The measures a contract is actually written against. Nothing here carries a target until you set one, because a band nobody agreed is the argument this tower exists to prevent.',
+  SVC.map(s=>[s[1],s[2],s[0],s[3]])],
  ['tower','The tower','What the tower controls. Freight rate is deliberately not here, and that is the point.',[
   ['Rule coverage','events the ruleset already covered, so nobody improvised','cov','%'],
   ['Exceptions closed','events worked against events received','worked','%'],
@@ -3244,6 +3271,71 @@ const KPIS=[
   ['Cost events priced','costs booked against a cause and a party as they happened','priced','n'],
   ['Origin detention incurred','what the clock cost before the box reached the terminal','dndCost','$']]]
 ];
+/* ---- ocean service measures ----
+   the measures are the industry's. the targets are whatever a particular
+   contract agreed, so none are shipped: a band with nobody's signature on it
+   is the argument this tower exists to prevent. */
+const SVC=[
+ ['otTransit','Transit achieved against quoted','actual days from departure to arrival, against the transit the rate was sold on','%','up'],
+ ['bookResp','Booking response time','days from the booking request to the carrier confirming it','d','down'],
+ ['otDepart','Departed to schedule','actual departure against the date on the booking confirmation','%','up'],
+ ['otArrive','Arrived to plan','actual arrival against the arrival planned from the sailing','%','up'],
+ ['blTime','Bill of lading issued on time','days from actual departure to the final bill of lading','d','down'],
+ ['capAccept','Capacity accepted against awarded','space actually taken against the space the carrier awarded','%','up']
+];
+function svcTargets(){
+  if(!S.kpi.tgt||typeof S.kpi.tgt!=='object')S.kpi.tgt={};
+  return S.kpi.tgt;
+}
+function svcNum(){
+  const rows=(S.tr.rows||[]),al=(S.al.rows||[]);
+  const out={};const within=(a,b,tol)=>{const d=dayDiff(a,b);return d==null?null:d<=tol;};
+  /* transit: actual against what was quoted, both measured in days */
+  let tN=0,tOk=0;
+  rows.forEach(s=>{
+    const dep=s.atd||s.etd, arr=s.ata||s.eta;
+    if(!dep||!arr||!s.etd||!s.promised)return;
+    const actual=dayDiff(arr,dep), quoted=dayDiff(s.promised,s.etd);
+    if(actual==null||quoted==null||quoted<=0)return;
+    tN++; if(actual<=quoted)tOk++;
+  });
+  out.otTransit=tN?Math.round(tOk/tN*100):null;
+  /* departure: actual sailing against the booked departure */
+  let dN=0,dOk=0;
+  rows.forEach(s=>{if(!s.atd||!s.etd)return;dN++;if(within(s.atd,s.etd,0))dOk++;});
+  out.otDepart=dN?Math.round(dOk/dN*100):null;
+  /* arrival: actual against the plan */
+  let aN=0,aOk=0;
+  rows.forEach(s=>{const plan=s.promised;const act=s.ata;if(!plan||!act)return;aN++;if(within(act,plan,0))aOk++;});
+  out.otArrive=aN?Math.round(aOk/aN*100):null;
+  /* bill of lading: days from departure to issue */
+  let bN=0,bSum=0;
+  rows.forEach(s=>{if(!s.bl||!s.atd)return;const d=dayDiff(s.bl,s.atd);if(d==null)return;bN++;bSum+=d;});
+  out.blTime=bN?Math.round(bSum/bN*10)/10:null;
+  /* booking response: request to confirmation */
+  let rN=0,rSum=0;
+  rows.forEach(s=>{if(!s.booked||!s.confirmed)return;const d=dayDiff(s.confirmed,s.booked);if(d==null)return;rN++;rSum+=d;});
+  if(!rN){
+    const hrs=al.filter(r=>r.hrs!=null);
+    out.bookResp=hrs.length?Math.round(hrs.reduce((a,r)=>a+r.hrs,0)/hrs.length/24*10)/10:null;
+  } else out.bookResp=Math.round(rSum/rN*10)/10;
+  /* capacity accepted against awarded */
+  const aw=al.filter(r=>r.alloc>0);
+  const prom=aw.reduce((a,r)=>a+r.alloc,0),took=aw.reduce((a,r)=>a+(r.booked||0),0);
+  out.capAccept=prom?Math.round(took/prom*100):null;
+  out._counts={transit:tN,departure:dN,arrival:aN,bl:bN,booking:rN,capacity:aw.length};
+  return out;
+}
+function svcBand(key,v){
+  if(v==null)return null;
+  const t=svcTargets()[key];
+  if(!t||t.green==null)return 'unset';
+  const def=(SVC.find(s=>s[0]===key)||[])[4];
+  const better=def==='up';
+  const g=Number(t.green),y=t.yellow==null?null:Number(t.yellow);
+  if(better)return v>=g?'green':(y!=null&&v>=y?'amber':'red');
+  return v<=g?'green':(y!=null&&v<=y?'amber':'red');
+}
 function kpiVal(k,u,n){
   const v=n[k];
   if(v==null)return null;
@@ -3271,9 +3363,39 @@ VIEW.kpi=()=>{
   '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">A measure with no agreed basis is not a measure. It is two numbers waiting for a meeting. Each side arrives with its own figure, the review is spent reconciling rather than deciding, and the programme is judged on whichever number the loudest party brought. Agreeing the basis before go-live costs an afternoon. Agreeing it afterwards costs the contract.</p>'+
   '<p class="note" style="margin-top:12px">'+(nAgreed<all.length?(all.length-nAgreed)+' of these have no agreed basis. Each one is a gap: put it through the Gaps screen and the tower drafts the rule that names the source of truth and the owner.':'Every measure here has an agreed basis. That is rarer than it sounds.')+'</p></section>'+
   '<section class="card"><div class="lab">What the tower is not measured on</div>'+
-  '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">Freight rate movement is absent from the tower&#39;s scorecard on purpose. Rates move further in a quarter than a control tower saves in a year, so in a falling market the programme looks brilliant and in a rising one it looks like overhead, and neither reading has anything to do with how well it was run. What the tower controls is decision latency and coverage. Those are the numbers above.</p></section>';
+  '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">Freight rate movement is absent from the tower&#39;s scorecard on purpose. Rates move further in a quarter than a control tower saves in a year, so in a falling market the programme looks brilliant and in a rising one it looks like overhead, and neither reading has anything to do with how well it was run. What the tower controls is decision latency and coverage. Those are the numbers above.</p></section>'+
+  '<section class="card"><div class="lab">Service level targets</div>'+
+  '<p class="say" style="margin-top:9px;line-height:1.7;max-width:52em">Nothing here ships with a target. A band is whatever a particular contract agreed, and a threshold nobody signed is exactly the argument this tower exists to prevent. Set the green and amber your agreement actually states; anything above green reads green, between the two amber, below amber red.</p>'+
+  '<table style="margin-top:10px"><thead><tr><th>Measure</th><th>Now</th><th class="num">Green at</th><th class="num">Amber at</th><th>Standing</th></tr></thead><tbody>'+
+  SVC.map(s=>{
+    const n=kpiNum(),v=n[s[0]],t=svcTargets()[s[0]]||{},band=svcBand(s[0],v);
+    const dir=s[4]==='up'?'or better':'or fewer';
+    return '<tr><td><b>'+esc(s[1])+'</b><div class="say" style="font-size:11px;margin-top:3px">'+esc(s[2])+'</div></td>'+
+      '<td>'+(v==null?'<span class="say">no source</span>':'<b>'+(s[3]==='%'?v+'%':v+(s[3]==='d'?' days':''))+'</b>')+'</td>'+
+      '<td class="num"><input class="svct" data-k="'+s[0]+'" data-b="green" value="'+(t.green==null?'':esc(String(t.green)))+'" style="width:72px;text-align:right" placeholder="\u2014"></td>'+
+      '<td class="num"><input class="svct" data-k="'+s[0]+'" data-b="yellow" value="'+(t.yellow==null?'':esc(String(t.yellow)))+'" style="width:72px;text-align:right" placeholder="\u2014"></td>'+
+      '<td>'+(v==null?'<span class="badge n">not measured</span>'
+        :band==='green'?'<span class="badge g">meeting it</span>'
+        :band==='amber'?'<span class="badge a">below target</span>'
+        :band==='red'?'<span class="badge r">failing</span>'
+        :'<span class="badge n">no target set</span>')+
+      ' <span class="say" style="font-size:11px">'+esc(dir)+'</span></td></tr>';
+  }).join('')+'</tbody></table>'+
+  '<div class="btnrow"><button class="btn" id="svcsave">Record these targets</button><span class="say" id="svcsay"></span></div>'+
+  '<p class="note" style="margin-top:10px">A measure reading no source means the main leg file did not carry the column it needs: actual departure, actual arrival, the bill of lading date, or the booking request and confirmation dates. Add those columns and it measures itself.</p></section>';
 };
 WIRE.kpi=()=>{
+  const sv=$('svcsave');
+  if(sv)sv.onclick=()=>{
+    const t=svcTargets();
+    document.querySelectorAll('.svct').forEach(i=>{
+      const k=i.dataset.k,b=i.dataset.b,raw=i.value.trim();
+      if(!t[k])t[k]={};
+      t[k][b]=raw===''?null:(isFinite(Number(raw))?Number(raw):null);
+    });
+    S.kpi.tgt=t;save();render();
+  };
+
   document.querySelectorAll('[data-kpi]').forEach(c=>c.onchange=()=>{
     S.kpi.agreed[c.dataset.kpi]=c.checked;save();render();});
 };
