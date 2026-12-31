@@ -455,6 +455,7 @@ const SCREENS=[
  {k:'command',n:'Live',pill:null},
  {k:'chain',n:'Chain',pill:null},
  {k:'booking',n:'Booking',pill:null},
+ {k:'docs',n:'Documents',pill:null},
  {k:'queue',n:'Events',pill:null},
  {k:'decisions',n:'Decisions',pill:null},
  {k:'gaps',n:'Gaps',pill:null},
@@ -466,7 +467,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:(S.queue.length?Math.max(0,DECISIONS.length-S.dec.i):0), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0)};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:(S.queue.length?Math.max(0,DECISIONS.length-S.dec.i):0), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -1105,6 +1106,174 @@ VIEW.command=()=>{
 };
 
 /* ---------- THE CASE ---------- */
+
+/* ---------- DOCUMENT VERIFICATION ---------- */
+const INCOTERMS=['EXW','FCA','FAS','FOB','CFR','CIF','CPT','CIP','DAP','DPU','DDP'];
+const DOCF=[
+ ['inv','Invoice number',[/invoice\s*(no|number|#)/i,/\binv\b/i]],
+ ['bref','Booking reference',[/booking\s*(ref|no)/i,/\bref(erence)?\b/i,/shipment\s*(id|no)/i]],
+ ['shipper','Shipper',[/shipper/i,/consignor/i,/seller/i]],
+ ['consignee','Consignee',[/consignee/i,/buyer/i,/ship\s*to/i]],
+ ['origin','Origin',[/origin/i,/\bpol\b/i,/port\s*of\s*loading/i]],
+ ['destination','Destination',[/destination/i,/\bpod\b/i,/port\s*of\s*discharge/i]],
+ ['incoterm','Incoterm',[/incoterm/i,/delivery\s*terms?/i]],
+ ['currency','Currency',[/currency/i,/\bccy\b/i]],
+ ['total','Invoice total',[/invoice\s*total/i,/total\s*(amount|value)/i,/grand\s*total/i]],
+ ['desc','Line description',[/description/i,/commodity/i,/goods/i]],
+ ['hs','HS code',[/\bhs\b/i,/\bhts\b/i,/tariff/i]],
+ ['qty','Quantity',[/\bqty\b/i,/quantity/i]],
+ ['price','Unit price',[/unit\s*price/i,/\bprice\b/i,/rate/i]],
+ ['amount','Line amount',[/line\s*(amount|total)/i,/\bamount\b/i,/extended/i]],
+ ['cartons','Cartons',[/cartons/i,/packages/i,/\bpcs\b/i,/\bctn/i]],
+ ['net','Net weight',[/net\s*weight/i,/\bnw\b/i]],
+ ['gross','Gross weight',[/gross\s*weight/i,/\bgw\b/i,/weight/i]]
+];
+let dcHead=null,dcRows=null;
+const num=v=>{const n=parseFloat(String(v==null?'':v).replace(/[^0-9.\-]/g,''));return isNaN(n)?null:n;};
+const same=(a,b)=>norm(a).trim()===norm(b).trim();
+function dcSample(){
+ return 'Invoice No,Booking Ref,Shipper,Consignee,POL,POD,Incoterm,Currency,Line,Description,HS Code,Qty,Unit Price,Amount,Cartons,Net Weight,Gross Weight,Invoice Total\n'+
+ 'INV-88120,SG-BK-0012,Acme Components,Northfield Assembly,Singapore,Rotterdam,FCA,USD,1,Aluminium brackets,761699,1200,4.25,5100.00,48,3900,4100,14960.00\n'+
+ 'INV-88120,SG-BK-0012,Acme Components,Northfield Assembly,Singapore,Rotterdam,FCA,USD,2,Steel fasteners,731815,2400,2.10,5040.00,36,2800,2950,14960.00\n'+
+ 'INV-88120,SG-BK-0012,Acme Components,Northfield Assembly,Singapore,Rotterdam,FCA,USD,3,Rubber gaskets,401693,900,5.40,4860.00,22,1500,1400,14960.00\n';
+}
+function dcVerify(map){
+  const rows=dcRows.map(r=>{const o={};DOCF.forEach(d=>{const i=map[d[0]];if(i!=null&&i>=0)o[d[0]]=String(r[i]==null?'':r[i]).trim();});return o;})
+    .filter(o=>Object.keys(o).some(k=>o[k]));
+  if(!rows.length)return null;
+  const h=rows[0],checks=[];
+  const add=(name,what,state,detail)=>checks.push({n:name,w:what,s:state,d:detail});
+  const NA='skipped';
+
+  // 1 line extensions
+  if(rows.some(r=>r.qty!=null&&r.price!=null&&r.amount!=null)){
+    const bad=rows.filter(r=>{const q=num(r.qty),p=num(r.price),a=num(r.amount);return q!=null&&p!=null&&a!=null&&Math.abs(q*p-a)>0.015;});
+    add('Line extensions','quantity \u00d7 unit price against the line amount',bad.length?'fail':'pass',
+      bad.length?bad.length+' line'+(bad.length===1?'':'s')+' do not multiply out, first at '+esc(bad[0].desc||bad[0].hs||'line 1'):'every line multiplies out');
+  } else add('Line extensions','quantity \u00d7 unit price against the line amount',NA,'quantity, price or amount is not in this file');
+
+  // 2 sum of lines vs total
+  if(rows.some(r=>r.amount!=null)&&h.total){
+    const sum=rows.reduce((a,r)=>a+(num(r.amount)||0),0),tot=num(h.total);
+    add('Invoice total','the sum of the lines against the stated total',tot!=null&&Math.abs(sum-tot)<=0.02?'pass':'fail',
+      'lines sum to '+sum.toFixed(2)+', the invoice states '+(tot==null?'nothing readable':tot.toFixed(2)));
+  } else add('Invoice total','the sum of the lines against the stated total',NA,'line amounts or an invoice total is not in this file');
+
+  // 3 net vs gross
+  if(rows.some(r=>r.net!=null&&r.gross!=null)){
+    const bad=rows.filter(r=>{const n=num(r.net),g=num(r.gross);return n!=null&&g!=null&&n>g;});
+    add('Net against gross','net weight must not exceed gross weight',bad.length?'fail':'pass',
+      bad.length?bad.length+' line'+(bad.length===1?'':'s')+' carry a net weight above the gross':'every line is consistent');
+  } else add('Net against gross','net weight must not exceed gross weight',NA,'net or gross weight is not in this file');
+
+  // 4 HS code shape
+  if(rows.some(r=>r.hs)){
+    const bad=rows.filter(r=>r.hs&&!/^\d{6}(\d{2})?(\d{2})?$/.test(String(r.hs).replace(/[.\s]/g,'')));
+    add('HS code format','six, eight or ten digits',bad.length?'fail':'pass',
+      bad.length?bad.length+' code'+(bad.length===1?'':'s')+' are not a valid length, first is '+esc(bad[0].hs):'all codes are a valid length');
+  } else add('HS code format','six, eight or ten digits',NA,'no HS code column in this file');
+
+  // 5 incoterm valid
+  if(h.incoterm){
+    const ok=INCOTERMS.indexOf(String(h.incoterm).toUpperCase().slice(0,3))>=0;
+    add('Incoterm stated','a real incoterm, not free text',ok?'pass':'fail',ok?esc(h.incoterm)+' is a recognised term':esc(h.incoterm)+' is not one of the eleven');
+  } else add('Incoterm stated','a real incoterm, not free text','fail','the invoice states no incoterm');
+
+  // 6 currency
+  add('Currency stated','a currency on the invoice',h.currency?'pass':'fail',h.currency?esc(h.currency):'no currency is stated, so the total means nothing on its own');
+
+  // cross-document
+  const bk=h.bref?(S.bk.list||[]).find(b=>same(b.f.ref||'',h.bref)):null;
+  if(!h.bref){
+    add('Booking on file','the invoice against its booking record','fail','the invoice carries no booking reference, so nothing can be cross-checked');
+  } else if(!bk){
+    add('Booking on file','the invoice against its booking record','fail','booking '+esc(h.bref)+' is not in the tower. Read it on the Booking screen first.');
+  } else {
+    add('Booking on file','the invoice against its booking record','pass','matched to booking '+esc(h.bref));
+    const pair=(name,docv,bkv,label)=>{
+      if(!docv||!bkv){add(name,label,NA,'one side does not carry this field');return;}
+      add(name,label,same(docv,bkv)?'pass':'fail',same(docv,bkv)?esc(docv):'invoice says '+esc(docv)+', the booking says '+esc(bkv));
+    };
+    pair('Shipper','the invoice shipper against the booked shipper',h.shipper,bk.f.shipper,'shipper on both');
+    pair('Consignee','the invoice consignee against the booked consignee',h.consignee,bk.f.consignee,'consignee on both');
+    pair('Origin','the invoice origin against the booked origin',h.origin,bk.f.origin,'origin on both');
+    pair('Destination','the invoice destination against the booked destination',h.destination,bk.f.destination,'destination on both');
+    pair('Incoterm agrees','the invoice incoterm against the booked incoterm',h.incoterm,bk.f.incoterm,'incoterm on both');
+    const dg=rows.reduce((a,r)=>a+(num(r.gross)||0),0),bg=num(bk.f.weight);
+    if(dg&&bg!=null&&bg>0){
+      const diff=Math.abs(dg-bg)/bg;
+      add('Gross weight','the invoiced weight against the booked weight',diff<=0.10?'pass':'fail',
+        'invoice '+dg.toFixed(0)+' against booking '+bg.toFixed(0)+', a difference of '+Math.round(diff*100)+'%');
+    } else add('Gross weight','the invoiced weight against the booked weight',NA,'a weight is missing on one side');
+  }
+  return {h:h,rows:rows,checks:checks};
+}
+let dcResult=null;
+VIEW.docs=()=>{
+  const r=dcResult,fails=r?r.checks.filter(c=>c.s==='fail').length:0,skipped=r?r.checks.filter(c=>c.s==='skipped').length:0;
+  const pill=s=>s==='pass'?'<span class="badge g">Agrees</span>':s==='fail'?'<span class="badge a">Discrepancy</span>':'<span class="badge n">Not checked</span>';
+  return head('Read by the agent, judged by the rules','Documents',
+    'A commercial invoice and packing list, checked against itself and against the booking record. The arithmetic and the cross-references are deterministic, so every finding can be shown.')+
+  tiles([['Checks run',r?r.checks.length:0],['Discrepancies',fails],['Could not be checked',skipped]])+
+  '<section class="card"><div class="lab">Paste or upload a commercial invoice and packing list</div>'+
+  '<textarea id="dcin" placeholder="Invoice No,Booking Ref,Shipper,Consignee,POL,POD,Incoterm,Currency,Line,Description,HS Code,Qty,Unit Price,Amount,Cartons,Net Weight,Gross Weight,Invoice Total"></textarea>'+
+  '<div class="drop" id="dcdrop"><input type="file" id="dcfile" accept=".csv,.tsv,.txt,text/csv,text/plain" style="display:none">'+
+  '<button class="btn sec" id="dcpick">Upload the document</button>'+
+  '<span class="say">or drag a CSV, TSV or text file here. It is read in this browser and never uploaded.</span></div>'+
+  '<div class="chips"><button class="chip" id="dcsample">Load a sample CIPL</button></div>'+
+  '<div class="btnrow"><button class="btn" id="dcrun">Verify</button><button class="btn sec" id="dcclear">Clear</button><span class="err" id="dcsay"></span></div>'+
+  '<div id="dcmap"></div></section>'+
+  (r?'<section class="card"><div class="lab">What was checked</div>'+
+    '<table style="margin-top:8px"><thead><tr><th>Check</th><th>What it compares</th><th>Result</th><th>Detail</th></tr></thead><tbody>'+
+    r.checks.map(c=>'<tr><td><b>'+esc(c.n)+'</b></td><td>'+esc(c.w)+'</td><td>'+pill(c.s)+'</td><td class="say">'+c.d+'</td></tr>').join('')+
+    '</tbody></table>'+
+    (fails?'<div class="btnrow"><button class="btn" id="dcraise">Raise '+fails+' discrepanc'+(fails===1?'y':'ies')+' as events</button><span class="say" id="dcraised"></span></div>'+
+      '<p class="note" style="margin-top:12px">A discrepancy is not a report. It goes into the queue as an event, where rule E-04 says to correct it at source and confirm with the broker before submission.</p>'
+     :'<p class="note" style="margin-top:12px">Nothing to raise. A document that agrees with itself and with the booking is cleared for submission, and that clearance is the record.</p>')+
+    '</section>'
+   :'<div class="empty">Nothing verified yet. Paste a document above, or '+'<button class="btn" id="dcsample2" style="margin-top:12px;display:block">Load a sample CIPL</button>'+
+    '<div class="note" style="margin-top:9px">The sample is an invented three-line invoice against booking SG-BK-0012. Read the Booking sample first and the cross-checks have something to compare.</div></div>')+
+  '<section class="card"><div class="lab">What this does not do</div>'+
+  '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">It reads a table, not a scanned PDF. Extraction from an unseen layout is the part that needs a model, and a model reads \u2014 it never judges. Compliance against a destination\u2019s own requirements, and against a letter of credit, needs a rule set per country and is not here yet. What is here is arithmetic and cross-reference, which is where the discrepancies actually are, and which can be shown line by line.</p></section>';
+};
+WIRE.docs=()=>{
+  const setS=id=>{const b=$(id);if(b)b.onclick=()=>{$('dcin').value=dcSample();dcRun();};};
+  setS('dcsample');setS('dcsample2');
+  $('dcclear').onclick=()=>{dcResult=null;const i=$('dcin');if(i)i.value='';render();};
+  $('dcpick').onclick=()=>$('dcfile').click();
+  $('dcfile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{$('dcin').value=String(rd.result||'');dcRun();};rd.readAsText(f);};
+  const dz=$('dcdrop');
+  if(dz){['dragenter','dragover'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.add('over');}));
+   ['dragleave','drop'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.remove('over');}));
+   dz.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{$('dcin').value=String(rd.result||'');dcRun();};rd.readAsText(f);});}
+  $('dcrun').onclick=dcRun;
+  const rb=$('dcraise');
+  if(rb)rb.onclick=()=>{
+    const r=dcResult;if(!r)return;
+    const ref=r.h.inv||r.h.bref||'DOC';
+    let n=0;
+    r.checks.filter(c=>c.s==='fail').forEach(c=>{
+      const t='Document discrepancy on '+(r.h.inv||'the invoice')+': '+c.n.toLowerCase()+' \u2014 '+String(c.d).replace(/<[^>]*>/g,'');
+      const m=match(t);
+      S.queue.unshift({id:ref,t:t,ref:m?m.rule.ref:null,act:m?m.rule.d:holding('n','n'),
+        who:m?(/customer/i.test(m.rule.d)?'Customer':'4PL'):'Raise as gap',done:false});
+      n++;
+    });
+    S.sample=false;save();render();
+  };
+};
+function dcRun(){
+  const txt=$('dcin').value.trim();
+  $('dcsay').textContent='';
+  if(txt.length<12){$('dcsay').textContent='Paste a document first, or load the sample.';return;}
+  const p=parseCSV(txt,400);
+  if(!p||p.rows.length<2){$('dcsay').textContent='That does not read as a table. A header row and at least one line are needed.';return;}
+  dcHead=p.rows[0].map(h=>String(h||'').trim());dcRows=p.rows.slice(1);
+  const map={};DOCF.forEach(d=>{map[d[0]]=guessCol(dcHead,d[2]);});
+  const res=dcVerify(map);
+  if(!res){$('dcsay').textContent='Those columns came back empty.';return;}
+  dcResult=res;render();
+}
 
 /* ---------- BOOKING INTAKE ---------- */
 const BKF=[
