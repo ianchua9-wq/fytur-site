@@ -2281,7 +2281,15 @@ function evRun(src){
 const SCHEMAS=[
  {k:'booking',n:'Booking file',screen:'booking',go:'#booking',
   sig:[/cargo\s*ready|\bcrd\b/i,/consignee/i,/shipper|consignor/i],
-  fields:BKF.map(d=>[d[0],d[1],d[3]]),run:t=>{const b=bkRead(t);return (S.bk.list||[]).length;}},
+  fields:BKF.map(d=>[d[0],d[1],d[3]]),run:t=>{
+    const p=parseCSV(t,400);if(!p||p.rows.length<2)return 0;
+    bkHead=p.rows[0].map(x=>String(x||'').trim());bkRows=p.rows.slice(1);bkTrunc=p.truncated;
+    bkFp=bkFingerprint(bkHead);
+    const tmpl=S.bk.tmpl[bkFp];
+    const map={};BKF.forEach(d=>{map[d[0]]=tmpl?tmpl.map[d[0]]:guessCol(bkHead,d[3]);});
+    const before=(S.bk.list||[]).length;
+    bkBuild(map,tmpl?2:3);
+    return Math.max(0,(S.bk.list||[]).length-before);}},
  {k:'docs',n:'Commercial invoice and packing list',screen:'documents',go:'#docs',
   sig:[/\bhs\s*code\b|\bhts\b/i,/unit\s*price/i,/net\s*weight/i],
   fields:DOCF.map(d=>[d[0],d[1],d[2]]),run:t=>{dcRun(t);return dcResult?dcResult.rows.length:0;}},
