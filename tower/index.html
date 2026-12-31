@@ -406,7 +406,7 @@ const DECISIONS=[
  diff:"Judgement"}
 ];
 const LS='fytur-ct-v1';
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]}};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
 if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
@@ -421,6 +421,9 @@ if(!S.kpi.agreed||typeof S.kpi.agreed!=='object')S.kpi.agreed={};
 if(!S.tr||typeof S.tr!=='object')S.tr={rows:[],opts:[]};
 if(!Array.isArray(S.tr.rows))S.tr.rows=[];
 if(!Array.isArray(S.tr.opts))S.tr.opts=[];
+if(!S.cl||typeof S.cl!=='object')S.cl={rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}};
+if(!Array.isArray(S.cl.rows))S.cl.rows=[];
+if(!S.cl.cfg)S.cl.cfg={demFree:5,demRate:150,detFree:5,detRate:95};
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -469,6 +472,7 @@ const SCREENS=[
  {k:'alloc',n:'Allocation',pill:null},
  {k:'spot',n:'Spot quote',pill:null},
  {k:'transit',n:'Main leg',pill:null},
+ {k:'close',n:'Close-out',pill:null},
  {k:'queue',n:'Events',pill:null},
  {k:'decisions',n:'Decisions',pill:null},
  {k:'gaps',n:'Gaps',pill:null},
@@ -480,7 +484,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:(S.queue.length?Math.max(0,DECISIONS.length-S.dec.i):0), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:(S.queue.length?Math.max(0,DECISIONS.length-S.dec.i):0), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -1119,6 +1123,110 @@ VIEW.command=()=>{
 };
 
 /* ---------- THE CASE ---------- */
+
+/* ---------- CLOSE-OUT ---------- */
+const CLF=[
+ ['ref','Reference',[/\bref(erence)?\b/i,/shipment/i,/container/i,/\bawb\b/i]],
+ ['mode','Mode',[/\bmode\b/i,/transport/i]],
+ ['disch','Discharged',[/discharg/i,/arrived/i,/\bata\b/i,/landed/i]],
+ ['cleared','Cleared',[/cleared/i,/customs/i,/released/i]],
+ ['gate','Gated out',[/gate\s*out/i,/gated/i,/picked\s*up/i,/collected/i]],
+ ['leg','Final leg',[/final\s*leg/i,/\brail\b/i,/intermodal/i,/drayage/i,/on\s*carriage/i]],
+ ['deliv','Delivered',[/delivered/i,/delivery\s*date/i]],
+ ['pod','POD received',[/\bpod\b/i,/proof\s*of\s*delivery/i,/accept/i,/signed/i]],
+ ['empty','Empty returned',[/empty/i,/returned/i,/de\s*hire/i]]
+];
+const T0=()=>today();
+function clClocks(s,cfg){
+  const now=T0();
+  const dem=(s.disch)?Math.max(0,(dayDiff(s.gate||now,s.disch)||0)-cfg.demFree):0;
+  const det=(s.gate)?Math.max(0,(dayDiff(s.empty||now,s.gate)||0)-cfg.detFree):0;
+  const air=/air/i.test(s.mode||'');
+  return {dem:dem,det:air?0:det,demCost:dem*cfg.demRate,detCost:(air?0:det)*cfg.detRate,air:air};
+}
+function clState(s){
+  const air=/air/i.test(s.mode||'');
+  const missing=[];
+  if(!s.deliv)missing.push('not delivered');
+  if(!s.pod)missing.push('no proof of delivery');
+  if(!air&&!s.empty)missing.push('empty not returned');
+  return {closed:!missing.length,missing:missing,air:air};
+}
+function clSample(){
+ return 'Ref,Mode,Discharged,Cleared,Gated Out,Final Leg,Delivered,POD,Empty Returned\n'+
+ 'TH-OC-88120,Sea,2027-01-06,2027-01-08,2027-01-09,Rail to Chicago,2027-01-14,2027-01-14,2027-01-17\n'+
+ 'SG-OC-44990,Sea,2027-01-09,2027-01-10,2027-01-12,Road,2027-01-13,2027-01-13,\n'+
+ 'MY-OC-10233,Sea,2027-01-19,2027-01-21,,Rail to Duisburg,,,\n'+
+ 'VN-AR-55010,Air,2027-01-02,2027-01-02,2027-01-02,Road,2027-01-03,,\n';
+}
+VIEW.close=()=>{
+  const l=S.cl.rows||[],cfg=S.cl.cfg;
+  const states=l.map(clState),clocks=l.map(s=>clClocks(s,cfg));
+  const open=states.filter(x=>!x.closed).length;
+  const running=l.filter((s,i)=>(clocks[i].dem+clocks[i].det)>0&&!states[i].closed).length;
+  const exp=clocks.reduce((a,c)=>a+c.demCost+c.detCost,0);
+  return head('Delivered is not closed','Close-out',
+    'Destination demurrage, the final leg, proof of delivery and the empty return. Two clocks run here, they start on different events, and one of them keeps running after everybody has stopped looking.')+
+  tiles([['Not closed',open],['Still accruing',running],['Exposure',money(exp)]])+
+  '<section class="card"><div class="lab">Free time and rates, from the tariff</div>'+
+  '<div class="row3" style="margin-top:9px">'+
+  '<label class="say" style="flex:1;min-width:160px">Demurrage free days<input id="clda" value="'+cfg.demFree+'" inputmode="numeric"></label>'+
+  '<label class="say" style="flex:1;min-width:160px">Demurrage daily rate<input id="cldr" value="'+cfg.demRate+'" inputmode="decimal"></label>'+
+  '<label class="say" style="flex:1;min-width:160px">Detention free days<input id="clta" value="'+cfg.detFree+'" inputmode="numeric"></label>'+
+  '<label class="say" style="flex:1;min-width:160px">Detention daily rate<input id="cltr" value="'+cfg.detRate+'" inputmode="decimal"></label></div>'+
+  '<div class="btnrow"><button class="btn sec" id="clcfg">Apply</button></div>'+
+  '<p class="note" style="margin-top:10px">Demurrage runs while the box sits inside the terminal, from discharge to gate out. Detention runs while the box is outside it, from gate out to empty return. Two clocks, two triggers, two owners, and they are not the same charge however often an invoice calls them one.</p></section>'+
+  '<section class="card"><div class="lab">Paste or upload the close-out list</div>'+
+  '<textarea id="clin" placeholder="Ref,Mode,Discharged,Cleared,Gated Out,Final Leg,Delivered,POD,Empty Returned"></textarea>'+
+  '<div class="chips"><button class="chip" id="clsample">Load a sample</button></div>'+
+  '<div class="btnrow"><button class="btn" id="clrun">Read it</button><button class="btn sec" id="clclear">Clear</button><span class="err" id="clsay"></span></div></section>'+
+  (!l.length?'<div class="empty">Nothing loaded. Paste a close-out list above, or '+'<button class="btn" id="clsample2" style="margin-top:12px;display:block">Load a sample</button>'+
+    '<div class="note" style="margin-top:9px">Four invented shipments, one of them closed properly and three not.</div></div>'
+   :'<section class="card"><div class="lab">Where each shipment stands</div>'+
+    '<table style="margin-top:8px"><thead><tr><th>Ref</th><th>Discharged</th><th>Gated out</th><th>Final leg</th><th>Delivered</th><th>POD</th><th>Empty back</th><th class="num">Demurrage</th><th class="num">Detention</th><th>Standing</th></tr></thead><tbody>'+
+    l.map((s,i)=>{
+      const st=states[i],c=clocks[i];
+      const d=(v,warn)=>v?esc(v):'<span class="badge '+(warn?'a':'n')+'">'+(warn?'open':'\u2014')+'</span>';
+      return '<tr><td><b>'+esc(s.ref)+'</b><div class="say">'+esc(s.mode||'')+'</div></td>'+
+      '<td>'+d(s.disch)+'</td><td>'+d(s.gate,!!s.disch&&!s.gate)+'</td><td class="say">'+esc(s.leg||'\u2014')+'</td>'+
+      '<td>'+d(s.deliv,!!s.gate&&!s.deliv)+'</td><td>'+d(s.pod,!!s.deliv&&!s.pod)+'</td>'+
+      '<td>'+(c.air?'<span class="say">n/a, air</span>':d(s.empty,!!s.deliv&&!s.empty))+'</td>'+
+      '<td class="num">'+(c.dem?'<b style="color:var(--amber)">'+c.dem+'d</b><div class="say">'+money(c.demCost)+'</div>':'0')+'</td>'+
+      '<td class="num">'+(c.det?'<b style="color:var(--amber)">'+c.det+'d</b><div class="say">'+money(c.detCost)+'</div>':'0')+'</td>'+
+      '<td>'+(st.closed?'<span class="badge g">Closed</span>':'<span class="badge a">Open</span><div class="say">'+esc(st.missing.join(', '))+'</div>')+'</td></tr>';
+    }).join('')+'</tbody></table>'+
+    '<p class="note" style="margin-top:12px">A shipment marked delivered is not a closed shipment. Detention runs until the empty is back on the quay, and the file is usually shut at delivery, so the invoice arrives three weeks later with nobody owning it. The column that matters is the last one.</p></section>')+
+  '<section class="card"><div class="lab">What closes the chain</div>'+
+  '<table style="margin-top:8px"><thead><tr><th>Mode</th><th>Closed when</th><th>The thing that is missed</th></tr></thead><tbody>'+
+  '<tr><td><b>Ocean</b></td><td>Proof of delivery received and the empty returned.</td><td>Detention keeps running after delivery, and nobody is watching because the cargo arrived.</td></tr>'+
+  '<tr><td><b>Air</b></td><td>Proof of delivery received.</td><td>There is no empty to return, so an unsigned POD is the only thing left open, and an unsigned POD is not evidence of delivery.</td></tr>'+
+  '</tbody></table>'+
+  '<p class="note" style="margin-top:12px">Rule E-08 already says an unsigned proof of delivery is not evidence of delivery and that a trace runs to the last independent scan before any claim opens. None of the sixteen rules says who is accountable for the empty coming back, which is the next gap worth closing.</p></section>';
+};
+WIRE.close=()=>{
+  const setS=id=>{const b=$(id);if(b)b.onclick=()=>{$('clin').value=clSample();clRun();};};
+  setS('clsample');setS('clsample2');
+  $('clclear').onclick=()=>{S.cl.rows=[];save();render();};
+  $('clrun').onclick=clRun;
+  $('clcfg').onclick=()=>{
+    S.cl.cfg={demFree:parseInt($('clda').value,10)||0,demRate:parseFloat($('cldr').value)||0,
+      detFree:parseInt($('clta').value,10)||0,detRate:parseFloat($('cltr').value)||0};
+    save();render();};
+};
+function clRun(){
+  const txt=$('clin').value.trim();$('clsay').textContent='';
+  if(txt.length<12){$('clsay').textContent='Paste a close-out list first, or load the sample.';return;}
+  const p=parseCSV(txt,400);
+  if(!p||p.rows.length<2){$('clsay').textContent='That does not read as a table. A header row and at least one shipment are needed.';return;}
+  const head=p.rows[0].map(x=>String(x||'').trim()),map={};
+  CLF.forEach(d=>{map[d[0]]=guessCol(head,d[2]);});
+  if(map.ref<0){$('clsay').textContent='A reference column is needed.';return;}
+  const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
+  const rows=p.rows.slice(1).map(r=>({ref:g(r,'ref'),mode:g(r,'mode'),disch:g(r,'disch'),cleared:g(r,'cleared'),
+    gate:g(r,'gate'),leg:g(r,'leg'),deliv:g(r,'deliv'),pod:g(r,'pod'),empty:g(r,'empty')})).filter(r=>r.ref);
+  if(!rows.length){$('clsay').textContent='No shipments read from that file.';return;}
+  S.cl.rows=rows;save();render();
+}
 
 /* ---------- MAIN LEG ---------- */
 const TRF=[
