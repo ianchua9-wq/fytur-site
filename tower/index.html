@@ -664,9 +664,13 @@ function dayLog(sep){
   return csv(rows,sep);
 }
 function coverage(){
+  /* an event counts as covered only if the rule stamped on it is still in force.
+     a retired rule cannot go on earning coverage it no longer provides. */
+  const live={};allRules().forEach(r=>{live[r.ref]=1;});
   const seen=S.gaps.events+S.queue.length;
-  const matched=S.gaps.matched+S.queue.filter(x=>x.ref).length;
-  return {seen:seen,matched:matched,pct:seen?Math.round(matched/seen*100):null};
+  const stale=S.queue.filter(x=>x.ref&&!live[x.ref]).length;
+  const matched=S.gaps.matched+S.queue.filter(x=>x.ref&&live[x.ref]).length;
+  return {seen:seen,matched:matched,stale:stale,pct:seen?Math.round(matched/seen*100):null};
 }
 const MODES={
 OC:['Ocean','var(--blue)',0.26,''],SE:['Ocean','var(--blue)',0.26,''],FCL:['Ocean','var(--blue)',0.26,''],LCL:['Ocean','var(--blue)',0.26,''],OCN:['Ocean','var(--blue)',0.26,''],
@@ -1199,6 +1203,7 @@ function briefText(){
   if(!(S.inv.lines||[]).length)blind.push('no freight invoices, so nothing has been audited');
   if(!(S.al.rows||[]).length)blind.push('no allocation data, so adherence is not measured');
   if(!S.rev.snaps.length)blind.push('no closed period, so no trend exists');
+  if(f.cov.stale)blind.push(f.cov.stale.toLocaleString('en-US')+' event'+(f.cov.stale===1?'':'s')+' were matched by a rule that has since been retired, so they no longer count as covered');
   if(blind.length)blind.forEach(b=>L.push('  \u2022 '+b));
   else L.push('  \u2022 Every screen has a source loaded. Figures are still only as good as the files behind them.');
   L.push('');
