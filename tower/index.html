@@ -654,6 +654,123 @@ function parseCSV(text,limit){
 function guessCol(head,res){for(const re of res){for(let i=0;i<head.length;i++){if(re.test(head[i]))return i;}}return -1;}
 function parseLines(txt){return txt.split(/\n+/).map(l=>l.trim()).filter(Boolean);}
 function splitCols(line){return line.split(/\t|\s*\|\s*|,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(c=>c.trim().replace(/^"|"$/g,''));}
+/* ---------- XLSX READING, IN THE BROWSER ---------- */
+function u16(d,o){return d[o]|(d[o+1]<<8);}
+function u32(d,o){return (d[o]|(d[o+1]<<8)|(d[o+2]<<16)|(d[o+3]<<24))>>>0;}
+function zipEntries(buf){
+  const d=new Uint8Array(buf);
+  let eo=-1;
+  for(let i=d.length-22;i>=0&&i>d.length-70000;i--){if(u32(d,i)===0x06054b50){eo=i;break;}}
+  if(eo<0)throw new Error('not a zip');
+  const n=u16(d,eo+10);let p=u32(d,eo+16);const out={};
+  for(let i=0;i<n;i++){
+    if(u32(d,p)!==0x02014b50)break;
+    const method=u16(d,p+10),csize=u32(d,p+20),nlen=u16(d,p+28),elen=u16(d,p+30),clen=u16(d,p+32),lho=u32(d,p+42);
+    const name=new TextDecoder().decode(d.subarray(p+46,p+46+nlen));
+    const lnlen=u16(d,lho+26),lelen=u16(d,lho+28);
+    const start=lho+30+lnlen+lelen;
+    out[name]={method:method,data:d.subarray(start,start+csize)};
+    p+=46+nlen+elen+clen;
+  }
+  return out;
+}
+async function unzipText(e){
+  if(!e)return '';
+  if(e.method===0)return new TextDecoder().decode(e.data);
+  if(typeof DecompressionStream==='undefined')throw new Error('This browser cannot unpack .xlsx. Save the sheet as CSV instead.');
+  const ds=new DecompressionStream('deflate-raw');
+  const stream=new Blob([e.data]).stream().pipeThrough(ds);
+  return await new Response(stream).text();
+}
+function colToIndex(ref){
+  let n=0;for(let i=0;i<ref.length;i++){const c=ref.charCodeAt(i);if(c<65||c>90)break;n=n*26+(c-64);}
+  return n-1;
+}
+async function xlsxToRows(buf){
+  const z=zipEntries(buf);
+  const wbName=Object.keys(z).find(k=>/^xl\/workbook\.xml$/i.test(k));
+  let sheetPath=Object.keys(z).filter(k=>/^xl\/worksheets\/sheet\d+\.xml$/i.test(k)).sort()[0];
+  if(wbName){
+    const wb=await unzipText(z[wbName]);
+    const m=/<sheet[^>]*\sr:id="rId(\d+)"/i.exec(wb);
+    const relName=Object.keys(z).find(k=>/^xl\/_rels\/workbook\.xml\.rels$/i.test(k));
+    if(m&&relName){
+      const rel=await unzipText(z[relName]);
+      const rm=new RegExp('<Relationship[^>]*Id="rId'+m[1]+'"[^>]*Target="([^"]+)"','i').exec(rel);
+      if(rm){const t=rm[1].replace(/^\/?xl\//,'').replace(/^\//,'');const cand='xl/'+t;if(z[cand])sheetPath=cand;}
+    }
+  }
+  if(!sheetPath)throw new Error('No worksheet found in that file.');
+  const ssName=Object.keys(z).find(k=>/^xl\/sharedStrings\.xml$/i.test(k));
+  let shared=[];
+  if(ssName){
+    const ss=await unzipText(z[ssName]);
+    shared=(ss.match(/<si>[\s\S]*?<\/si>/g)||[]).map(si=>{
+      const parts=si.match(/<t[^>]*>([\s\S]*?)<\/t>/g)||[];
+      return parts.map(p=>p.replace(/<[^>]+>/g,'')).join('');
+    });
+  }
+  const xml=await unzipText(z[sheetPath]);
+  const rows=[];
+  const rowRe=/<row[^>]*>([\s\S]*?)<\/row>/g;let rm;
+  while((rm=rowRe.exec(xml))){
+    const cells=[];const cre=/<c([^>]*)>([\s\S]*?)<\/c>|<c([^>]*)\/>/g;let cm;
+    while((cm=cre.exec(rm[1]))){
+      const attrs=cm[1]||cm[3]||'',body=cm[2]||'';
+      const rref=/r="([A-Z]+)\d+"/.exec(attrs);
+      const idx=rref?colToIndex(rref[1]):cells.length;
+      const t=/t="([^"]+)"/.exec(attrs);
+      let v='';
+      if(t&&t[1]==='inlineStr'){const im=/<t[^>]*>([\s\S]*?)<\/t>/.exec(body);v=im?im[1]:'';}
+      else{
+        const vm=/<v>([\s\S]*?)<\/v>/.exec(body);
+        v=vm?vm[1]:'';
+        if(t&&t[1]==='s'&&v!=='')v=shared[parseInt(v,10)]||'';
+      }
+      v=String(v).replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
+      while(cells.length<idx)cells.push('');
+      cells[idx]=v;
+    }
+    if(cells.some(c=>String(c).trim()!==''))rows.push(cells);
+  }
+  return rows;
+}
+function rowsToDelimited(rows){
+  return rows.map(r=>r.map(c=>{
+    const s=String(c==null?'':c);
+    return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
+  }).join(',')).join('\n');
+}
+async function readAnyFile(file){
+  if(/\.xlsx$/i.test(file.name)){
+    const buf=await file.arrayBuffer();
+    const rows=await xlsxToRows(buf);
+    if(!rows.length)throw new Error('That workbook\u2019s first sheet is empty.');
+    return rowsToDelimited(rows);
+  }
+  if(/\.xls$/i.test(file.name))throw new Error('That is the older .xls format. Save it as .xlsx or CSV.');
+  return await file.text();
+}
+
+function fileZone(id,what){
+  return '<div class="drop" id="'+id+'drop"><input type="file" id="'+id+'file" accept=".csv,.tsv,.txt,.xlsx" style="display:none">'+
+  '<button class="btn sec" id="'+id+'pick">Upload '+(what||'a file')+'</button>'+
+  '<span class="say">or drag a comma separated, tab separated, text or Excel file here. It is read in this browser and never uploaded.</span>'+
+  '<span class="err" id="'+id+'err" style="margin-left:4px"></span></div>';
+}
+function wireFile(id,taId,runId){
+  const pick=$(id+'pick');if(!pick)return;
+  const take=f=>{const er=$(id+'err');if(er)er.textContent='';
+    readAnyFile(f).then(t=>{const ta=$(taId);if(ta){ta.value=t;}const b=$(runId);if(b)b.click();})
+    .catch(e=>{const el=$(id+'err');if(el)el.textContent=e.message||'That file could not be read.';});};
+  pick.onclick=()=>$(id+'file').click();
+  $(id+'file').onchange=e=>{const f=e.target.files&&e.target.files[0];if(f)take(f);};
+  const dz=$(id+'drop');
+  if(dz){['dragenter','dragover'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.add('over');}));
+   ['dragleave','drop'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.remove('over');}));
+   dz.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)take(f);});}
+}
+
 const VIEW={},WIRE={};
 
 /* ---------- QUEUE ---------- */
@@ -665,7 +782,7 @@ VIEW.queue=()=>{
   '<section class="card"><div class="lab">Paste the day\'s events</div>'+
   '<textarea id="qin" placeholder="SG-OC-44990 | Container held at customs on an HS code discrepancy, free time expires in three days&#10;TH-AR-10233 | Temperature excursion logged on the reefer overnight&#10;MY-LM-88120 | Forty deliveries marked attempted-no-access in one postcode"></textarea>'+
   '<div class="drop" id="qdrop">'+
-  '<input type="file" id="qfile" accept=".csv,.tsv,.txt,text/csv,text/plain" style="display:none">'+
+  '<input type="file" id="qfile" accept=".csv,.tsv,.txt,.xlsx" style="display:none">'+
   '<button class="btn sec" id="qpick">Upload shipment data</button>'+
   '<span class="say">or drag a CSV, TSV or text file here. It is read in this browser and never uploaded.</span></div>'+
 '<div id="qmap"></div>'+
@@ -997,7 +1114,7 @@ VIEW.cost=()=>{
   tiles([['Annualised saving',money(totSave*12)],['Monthly saving',money(totSave)],['Lanes compared',out.length]])+
   '<section class="card"><div class="lab">Paste the rate table</div>'+
   '<textarea id="cin" placeholder="lane | carrier | rate | monthly volume | * marks the incumbent&#10;SIN-RTM | Carrier A | 1850 | 40 | *&#10;SIN-RTM | Carrier B | 1620 | 40&#10;SIN-LAX | Carrier A | 2240 | 25 | *&#10;SIN-LAX | Carrier C | 2180 | 25"></textarea>'+
-  '<div class="chips"><button class="chip" id="csample">Load a sample table</button></div>'+
+  fileZone('cs','the rate table')+'<div class="chips"><button class="chip" id="csample">Load a sample table</button></div>'+
   '<div class="btnrow"><button class="btn" id="crun">Compare</button><button class="btn sec" id="cclear">Clear</button><span class="err" id="csay"></span></div>'+
   '<p class="note" style="margin-top:10px">Rates are the customer\'s commercial data. This runs entirely in the page and nothing typed here leaves it, which is the honest answer to the question every shipper asks first.</p></section>'+
   (out.length?'<section class="card"><div class="lab">By saving</div><table style="margin-top:8px"><thead><tr><th>Lane</th><th>Incumbent</th><th class="num">Rate</th><th>Cheapest</th><th class="num">Rate</th><th class="num">Vol</th><th class="num">Monthly</th></tr></thead><tbody>'+
@@ -1006,6 +1123,7 @@ VIEW.cost=()=>{
    :'<div class="empty">Nothing compared yet. Paste a rate table, or load the sample.</div>');
 };
 WIRE.cost=()=>{
+  wireFile('cs','cin','crun');
   $('csample').onclick=()=>{$('cin').value=["SIN-RTM | Carrier A | 1850 | 40 | *","SIN-RTM | Carrier B | 1620 | 40","SIN-RTM | Carrier C | 1735 | 40",
    "SIN-LAX | Carrier A | 2240 | 25 | *","SIN-LAX | Carrier C | 2180 | 25","SIN-HAM | Carrier B | 1910 | 18 | *","SIN-HAM | Carrier A | 2050 | 18",
    "PKG-LAX | Carrier C | 2410 | 12 | *","PKG-LAX | Carrier B | 2090 | 12"].join('\n');};
@@ -1242,7 +1360,7 @@ VIEW.invoice=()=>{
   '<div class="btnrow"><button class="btn sec" id="invsave">Apply</button></div></section>'+
   '<section class="card"><div class="lab">Paste or upload the invoice</div>'+
   '<textarea id="invin" placeholder="Invoice No,Shipment,Lane,Charge Code,Description,Qty,Amount,Currency"></textarea>'+
-  '<div class="chips"><button class="chip" id="invsample">Load a sample invoice</button></div>'+
+  fileZone('iv','the invoice')+'<div class="chips"><button class="chip" id="invsample">Load a sample invoice</button></div>'+
   '<div class="btnrow"><button class="btn" id="invrun">Audit it</button><button class="btn sec" id="invclear">Clear</button><span class="err" id="invsay"></span></div></section>'+
   (!res.length?'<div class="empty">Nothing audited yet. Paste an invoice above, or '+'<button class="btn" id="invsample2" style="margin-top:12px;display:block">Load a sample invoice</button>'+
     '<div class="note" style="margin-top:9px">Six invented lines across two invoices. Load the Allocation and Close-out samples first and the cross-checks have something to compare.</div></div>'
@@ -1276,6 +1394,7 @@ VIEW.invoice=()=>{
   '<p class="note" style="margin-top:12px">Rule E-18 now covers a disputed invoice: hold the line, pay what passed, raise it with whoever issued it. What no rule can supply is the limit. How long a hold may run before it escalates is a number only the agreement sets, and until it does the default above holds.</p></section>';
 };
 WIRE.invoice=()=>{
+  wireFile('iv','invin','invrun');
   const setS=id=>{const b=$(id);if(b)b.onclick=()=>{$('invin').value=invSample();invRun();};};
   setS('invsample');setS('invsample2');
   $('invclear').onclick=()=>{S.inv.lines=[];save();render();};
@@ -1363,7 +1482,7 @@ VIEW.close=()=>{
   '<p class="note" style="margin-top:10px">Demurrage runs while the box sits inside the terminal, from discharge to gate out. Detention runs while the box is outside it, from gate out to empty return. Two clocks, two triggers, two owners, and they are not the same charge however often an invoice calls them one.</p></section>'+
   '<section class="card"><div class="lab">Paste or upload the close-out list</div>'+
   '<textarea id="clin" placeholder="Ref,Mode,Discharged,Cleared,Gated Out,Final Leg,Delivered,POD,Empty Returned"></textarea>'+
-  '<div class="chips"><button class="chip" id="clsample">Load a sample</button></div>'+
+  fileZone('cl','the close-out list')+'<div class="chips"><button class="chip" id="clsample">Load a sample</button></div>'+
   '<div class="btnrow"><button class="btn" id="clrun">Read it</button><button class="btn sec" id="clclear">Clear</button><span class="err" id="clsay"></span></div></section>'+
   (!l.length?'<div class="empty">Nothing loaded. Paste a close-out list above, or '+'<button class="btn" id="clsample2" style="margin-top:12px;display:block">Load a sample</button>'+
     '<div class="note" style="margin-top:9px">Four invented shipments, one of them closed properly and three not.</div></div>'
@@ -1389,6 +1508,7 @@ VIEW.close=()=>{
   '<p class="note" style="margin-top:12px">Rule E-08 already says an unsigned proof of delivery is not evidence of delivery and that a trace runs to the last independent scan before any claim opens. Rule E-19 now covers the empty: find who holds it and the fastest route back, and confirm before letting detention run.</p></section>';
 };
 WIRE.close=()=>{
+  wireFile('cl','clin','clrun');
   const setS=id=>{const b=$(id);if(b)b.onclick=()=>{$('clin').value=clSample();clRun();};};
   setS('clsample');setS('clsample2');
   $('clclear').onclick=()=>{S.cl.rows=[];save();render();};
@@ -1464,7 +1584,7 @@ VIEW.transit=()=>{
   tiles([['Missing the need date',miss],['Inside two days',tight],['Touched by a watchlist event',exposed]])+
   '<section class="card"><div class="lab">Paste or upload what is in transit</div>'+
   '<textarea id="trin" placeholder="Ref,Mode,Origin,Destination,Vessel,ETD,Promised ETA,Current ETA,Required On Site"></textarea>'+
-  '<div class="chips"><button class="chip" id="trsample">Load a sample</button></div>'+
+  fileZone('tr','the transit list')+'<div class="chips"><button class="chip" id="trsample">Load a sample</button></div>'+
   '<div class="btnrow"><button class="btn" id="trrun">Read it</button><button class="btn sec" id="trclear">Clear</button><span class="err" id="trsay"></span></div></section>'+
   (!l.length?'<div class="empty">Nothing in transit. Paste a list above, or '+'<button class="btn" id="trsample2" style="margin-top:12px;display:block">Load a sample</button>'+
     '<div class="note" style="margin-top:9px">Four invented shipments, three ocean and one air. Add an announced event on the Risk screen and the exposure column fills.</div></div>'
@@ -1513,6 +1633,7 @@ VIEW.transit=()=>{
   '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">A map with a dot on it tells a customer where the box is. It does not tell them whether the line stops. The three dates that matter are the one that was promised, the one the carrier now says, and the one the cargo is actually needed. Only the third makes the first two mean anything, and it is the one most towers never hold.</p></section>';
 };
 WIRE.transit=()=>{
+  wireFile('tr','trin','trrun');
   const setS=id=>{const b=$(id);if(b)b.onclick=()=>{$('trin').value=trSample();trRun();};};
   setS('trsample');setS('trsample2');
   $('trclear').onclick=()=>{S.tr.rows=[];S.tr.opts=[];save();render();};
@@ -1755,7 +1876,7 @@ VIEW.alloc=()=>{
   tiles([['Against allocation',st?pc(st.adher):'\u2013'],['Booked direct',st?pc(st.share2):'\u2013'],['On the table',st?money(st.shift):'\u2013']])+
   '<section class="card"><div class="lab">Paste or upload the allocation table</div>'+
   '<textarea id="alin" placeholder="Lane,Carrier,Party,Allocation,Plan,Booked,Rate,Confirm Hours&#10;SIN-RTM,Carrier A,2PL,40,38,36,1850,18"></textarea>'+
-  '<div class="chips"><button class="chip" id="alsample">Load a sample table</button></div>'+
+  fileZone('al','the allocation table')+'<div class="chips"><button class="chip" id="alsample">Load a sample table</button></div>'+
   '<div class="btnrow"><button class="btn" id="alrun">Read it</button><button class="btn sec" id="alclear">Clear</button><span class="err" id="alsay"></span></div></section>'+
   (!st?'<div class="empty">Nothing loaded. Paste an allocation table above, or '+'<button class="btn" id="alsample2" style="margin-top:12px;display:block">Load a sample table</button>'+
     '<div class="note" style="margin-top:9px">Six invented lanes across four carriers, two of them forwarders.</div></div>'
@@ -1791,6 +1912,7 @@ VIEW.alloc=()=>{
   '<p class="note" style="margin-top:12px">Rule E-17 now covers allocation in both directions, which is the reporting half. These three questions are the governance half, and no rule can answer them: they name who decides, and that is a line in a contract.</p></section>';
 };
 WIRE.alloc=()=>{
+  wireFile('al','alin','alrun');
   const setS=id=>{const b=$(id);if(b)b.onclick=()=>{$('alin').value=alSample();alRun();};};
   setS('alsample');setS('alsample2');
   $('alclear').onclick=()=>{S.al.rows=[];save();render();};
@@ -1922,7 +2044,7 @@ VIEW.docs=()=>{
   tiles([['Checks run',r?r.checks.length:0],['Discrepancies',fails],['Could not be checked',skipped]])+
   '<section class="card"><div class="lab">Paste or upload a commercial invoice and packing list</div>'+
   '<textarea id="dcin" placeholder="Invoice No,Booking Ref,Shipper,Consignee,POL,POD,Incoterm,Currency,Line,Description,HS Code,Qty,Unit Price,Amount,Cartons,Net Weight,Gross Weight,Invoice Total"></textarea>'+
-  '<div class="drop" id="dcdrop"><input type="file" id="dcfile" accept=".csv,.tsv,.txt,text/csv,text/plain" style="display:none">'+
+  '<div class="drop" id="dcdrop"><input type="file" id="dcfile" accept=".csv,.tsv,.txt,.xlsx" style="display:none">'+
   '<button class="btn sec" id="dcpick">Upload the document</button>'+
   '<span class="say">or drag a CSV, TSV or text file here. It is read in this browser and never uploaded.</span></div>'+
   '<div class="chips"><button class="chip" id="dcsample">Load a sample CIPL</button></div>'+
@@ -1946,11 +2068,11 @@ WIRE.docs=()=>{
   setS('dcsample');setS('dcsample2');
   $('dcclear').onclick=()=>{dcResult=null;const i=$('dcin');if(i)i.value='';render();};
   $('dcpick').onclick=()=>$('dcfile').click();
-  $('dcfile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{$('dcin').value=String(rd.result||'');dcRun();};rd.readAsText(f);};
+  $('dcfile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;readAnyFile(f).then(t=>{$('dcin').value=t;dcRun();}).catch(er=>{$('dcsay').textContent=er.message;});};
   const dz=$('dcdrop');
   if(dz){['dragenter','dragover'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.add('over');}));
    ['dragleave','drop'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.remove('over');}));
-   dz.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{$('dcin').value=String(rd.result||'');dcRun();};rd.readAsText(f);});}
+   dz.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(!f)return;readAnyFile(f).then(t=>{$('dcin').value=t;dcRun();}).catch(er=>{$('dcsay').textContent=er.message;});});}
   $('dcrun').onclick=dcRun;
   const rb=$('dcraise');
   if(rb)rb.onclick=()=>{
@@ -2017,7 +2139,7 @@ VIEW.booking=()=>{
   '<section class="card"><div class="lab">Paste or upload a booking file</div>'+
   '<textarea id="bkin" placeholder="Booking Ref,Shipper,Consignee,POL,POD,Mode,Cargo Ready Date,Incoterm&#10;SG-OC-44990,Acme Components,Northfield Assembly,Singapore,Rotterdam,Sea,2027-01-18,FCA"></textarea>'+
   '<div class="drop" id="bkdrop">'+
-  '<input type="file" id="bkfile" accept=".csv,.tsv,.txt,text/csv,text/plain" style="display:none">'+
+  '<input type="file" id="bkfile" accept=".csv,.tsv,.txt,.xlsx" style="display:none">'+
   '<button class="btn sec" id="bkpick">Upload booking file</button>'+
   '<span class="say">or drag a CSV, TSV or text file here. It is read in this browser and never uploaded.</span></div>'+
   '<div class="chips"><button class="chip" id="bksample">Load a sample file</button></div>'+
@@ -2072,11 +2194,11 @@ WIRE.booking=()=>{
   setSample('bksample');setSample('bksample2');
   $('bkclear').onclick=()=>{S.bk.list=[];save();render();};
   $('bkpick').onclick=()=>$('bkfile').click();
-  $('bkfile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{$('bkin').value=String(rd.result||'');bkRead();};rd.readAsText(f);};
+  $('bkfile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;readAnyFile(f).then(t=>{$('bkin').value=t;bkRead();}).catch(er=>{$('bksay').textContent=er.message;});};
   const dz=$('bkdrop');
   if(dz){['dragenter','dragover'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.add('over');}));
    ['dragleave','drop'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.remove('over');}));
-   dz.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{$('bkin').value=String(rd.result||'');bkRead();};rd.readAsText(f);});}
+   dz.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(!f)return;readAnyFile(f).then(t=>{$('bkin').value=t;bkRead();}).catch(er=>{$('bksay').textContent=er.message;});});}
   $('bkread').onclick=bkRead;
   document.querySelectorAll('[data-tdel]').forEach(b=>b.onclick=()=>{delete S.bk.tmpl[b.dataset.tdel];save();render();});
 };
