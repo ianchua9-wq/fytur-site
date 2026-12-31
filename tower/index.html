@@ -410,7 +410,7 @@ const DECISIONS=[
  diff:"Judgement"}
 ];
 const LS='fytur-ct-v1';
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},in:{log:[]},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},in:{log:[]},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
 if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
@@ -434,6 +434,8 @@ if(!Array.isArray(S.inv.paid))S.inv.paid=[];
 if(!S.act||typeof S.act!=='object')S.act={manual:[],meta:{}};
 if(!Array.isArray(S.act.manual))S.act.manual=[];
 if(!S.act.meta||typeof S.act.meta!=='object')S.act.meta={};
+if(!S.tar||typeof S.tar!=='object')S.tar={rows:[],total:0};
+if(!Array.isArray(S.tar.rows))S.tar.rows=[];
 if(!S.in||typeof S.in!=='object')S.in={log:[]};
 if(!Array.isArray(S.in.log))S.in.log=[];
 if(!S.rev||typeof S.rev!=='object')S.rev={snaps:[]};
@@ -1006,7 +1008,12 @@ VIEW.dd=()=>{
   (S.dd.length?'<section class="card"><div class="lab">Exposure</div><table style="margin-top:8px"><thead><tr><th>Ref</th><th>Leg</th><th>Clock start</th><th class="num">Free</th><th class="num">Elapsed</th><th class="num">Chargeable</th><th class="num">Rate</th><th class="num">Qty</th><th class="num">Exposure</th><th></th></tr></thead><tbody>'+
    S.dd.map((r,i)=>'<tr><td>'+esc(r.ref)+'</td><td><span class="badge '+(r.leg==='origin'?'b':'n')+'">'+(r.leg==='origin'?'Origin':'Destination')+'</span></td><td>'+esc(r.start)+'</td><td class="num">'+r.free+'</td><td class="num">'+r.el+'</td><td class="num">'+(r.days>0?'<b style="color:var(--amber)">'+r.days+'</b>':'0')+'</td><td class="num">'+money(r.rate)+'</td><td class="num">'+r.qty+'</td><td class="num">'+money(r.exp)+'</td>'+
    '<td><button class="btn sec" data-book="'+i+'">Book to ledger</button></td></tr>').join('')+'</tbody></table></section>'
-   :'<div class="empty">Nothing tracked. Add a container with its free days and daily rate from the tariff.</div>');
+   :'<div class="empty">Nothing tracked. Add a container with its free days and daily rate from the tariff.</div>')+
+  ((S.tar.rows||[]).length?'<section class="card"><div class="lab">The tariff on file</div>'+
+   '<table style="margin-top:8px"><thead><tr><th>Location</th><th>Equipment</th><th class="num">Free days</th><th class="num">Daily rate</th></tr></thead><tbody>'+
+   S.tar.rows.slice(0,SHOW).map(r=>'<tr><td>'+esc(r.loc)+'</td><td class="say">'+esc(r.equip)+'</td><td class="num">'+(r.free==null?'\u2014':r.free)+'</td><td class="num">'+(r.rate==null?'\u2014':money(r.rate))+'</td></tr>').join('')+
+   '</tbody></table>'+moreNote(Math.min(SHOW,S.tar.rows.length),S.tar.total||S.tar.rows.length,'tariff lines')+
+   '<p class="note" style="margin-top:12px">This is reference data, not a day\u2019s work. Free time and the daily rate come from the tariff or the service contract and differ by location, carrier and equipment, which is exactly why a single number in the settings above is a simplification.</p></section>':'');
 };
 WIRE.dd=()=>{
   $('dclear').onclick=()=>{S.dd=[];save();render();};
@@ -2397,6 +2404,30 @@ const SCHEMAS=[
  {k:'invoice',n:'Freight invoice',screen:'invoice',go:'#invoice',
   sig:[/charge\s*code/i,/invoice\s*(no|number)/i,/\bamount\b/i],
   fields:INF.map(d=>[d[0],d[1],d[2]]),run:t=>{invRun(t);return (S.inv.lines||[]).length;}},
+ {k:'tariff',n:'Demurrage and detention tariff',screen:'demurrage',go:'#dd',
+  sig:[/free\s*(days|time)/i,/demurrage|detention/i,/per\s*day|daily\s*rate|day\s*rate/i],
+  fields:[['loc','Location or port',[/port/i,/location/i,/country/i,/terminal/i,/\bpod\b/i]],
+          ['equip','Equipment',[/equipment/i,/container\s*type/i,/\bsize\b/i,/\btype\b/i]],
+          ['free','Free days',[/free\s*(days|time)/i,/\bfree\b/i]],
+          ['rate','Daily rate',[/daily\s*rate|per\s*day|day\s*rate/i,/charge/i,/\brate\b/i]]],
+  run:t=>{
+    const p=parseCSV(t,MAXROWS);if(!p||p.rows.length<2)return 0;
+    const hd=p.rows[0].map(x=>String(x||'').trim());
+    const gi=res=>guessCol(hd,res);
+    const li=gi([/port/i,/location/i,/country/i,/terminal/i]),ei=gi([/equipment/i,/container\s*type/i,/\bsize\b/i]),
+          fi=gi([/free\s*(days|time)/i,/\bfree\b/i]),ri=gi([/daily\s*rate|per\s*day|day\s*rate/i,/charge/i,/\brate\b/i]);
+    if(fi<0&&ri<0)return 0;
+    const rows=p.rows.slice(1).map(r=>({loc:li>=0?String(r[li]||'').trim():'\u2014',
+      equip:ei>=0?String(r[ei]||'').trim():'\u2014',
+      free:fi>=0?(parseFloat(String(r[fi]||'').replace(/[^0-9.\-]/g,''))||0):null,
+      rate:ri>=0?(parseFloat(String(r[ri]||'').replace(/[^0-9.\-]/g,''))||0):null}))
+      .filter(x=>x.free!=null||x.rate!=null);
+    if(!rows.length)return 0;
+    keepNote('demurrage',Math.min(rows.length,KEEP),rows.length);
+    S.tar={rows:rows.slice(0,KEEP),total:rows.length};
+    const first=rows.find(x=>x.free!=null&&x.rate!=null);
+    if(first){S.cl.cfg=Object.assign({},S.cl.cfg,{detFree:first.free,detRate:first.rate});}
+    save();return rows.length;}},
  {k:'rates',n:'Rate table',screen:'savings',go:'#cost',
   sig:[/\brate\b|\bprice\b/i,/volume|\bteu\b|\bfeu\b/i,/lane|origin|\bpol\b/i],
   fields:[['lane','Lane',[/\blane\b/i,/origin/i,/\bpol\b/i]],['carrier','Carrier',[/carrier/i,/forwarder/i]],
@@ -2457,7 +2488,8 @@ WIRE.intake=()=>{
         if(!p||p.rows.length<2){S.in.log.unshift({name:f.name,rows:0,cols:0,head:[],targets:[]});return next(i+1);}
         const hd=p.rows[0].map(x=>String(x||'').trim());
         const r=classify(hd);
-        let picks=r.filter(x=>x.sigs>=2);
+        const top=r[0]?r[0].score:0;
+        let picks=r.filter(x=>x.sigs>=2&&x.score>=top*0.55);
         if(!picks.length&&r[0]&&r[0].sigs>=1)picks=[r[0]];
         const targets=picks.map(x=>{
           let loaded=0;
