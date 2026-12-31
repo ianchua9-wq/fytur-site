@@ -406,7 +406,7 @@ const DECISIONS=[
  diff:"Judgement"}
 ];
 const LS='fytur-ct-v1';
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]}};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
 if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
@@ -416,6 +416,8 @@ if(!S.al||typeof S.al!=='object')S.al={rows:[]};
 if(!Array.isArray(S.al.rows))S.al.rows=[];
 if(!S.sp||typeof S.sp!=='object')S.sp={reqs:[]};
 if(!Array.isArray(S.sp.reqs))S.sp.reqs=[];
+if(!S.kpi||typeof S.kpi!=='object')S.kpi={agreed:{}};
+if(!S.kpi.agreed||typeof S.kpi.agreed!=='object')S.kpi.agreed={};
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -457,6 +459,7 @@ function bookCost(ref,cause,party,amount,recoverable){
 }
 const SCREENS=[
  {k:'command',n:'Live',pill:null},
+ {k:'kpi',n:'KPI',pill:null},
  {k:'chain',n:'Chain',pill:null},
  {k:'booking',n:'Booking',pill:null},
  {k:'docs',n:'Documents',pill:null},
@@ -473,7 +476,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:(S.queue.length?Math.max(0,DECISIONS.length-S.dec.i):0), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:(S.queue.length?Math.max(0,DECISIONS.length-S.dec.i):0), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -812,11 +815,11 @@ VIEW.dd=()=>{
   return head('Free time is a contract term, not a number','Demurrage','Free time is whatever the tariff or service contract defines. Enter it per container and the exposure is arithmetic, which is the part nobody does until the invoice arrives.')+
   tiles([['Exposure',money(tot)],['Past free time',atrisk],['Containers tracked',S.dd.length]])+
   '<section class="card"><div class="lab">Add containers</div>'+
-  '<div class="row3" style="margin-top:9px"><input id="dref" placeholder="Container or shipment ref"><input id="dstart" type="date" aria-label="Clock start"><input id="dfree" placeholder="Free days per the tariff" inputmode="numeric"><input id="drate" placeholder="Daily rate USD" inputmode="decimal"><input id="dqty" placeholder="Containers" inputmode="numeric" value="1"></div>'+
+  '<div class="row3" style="margin-top:9px"><input id="dref" placeholder="Container or shipment ref"><label class="say" style="flex:1;min-width:150px">Leg<select id="dleg"><option value="destination">Destination</option><option value="origin">Origin</option></select></label><label class="say" style="flex:1;min-width:150px">Clock start<input id="dstart" type="date"></label><input id="dfree" placeholder="Free days per the tariff" inputmode="numeric"><input id="drate" placeholder="Daily rate USD" inputmode="decimal"><input id="dqty" placeholder="Containers" inputmode="numeric" value="1"></div>'+
   '<div class="btnrow"><button class="btn" id="dadd">Add</button><button class="btn sec" id="dclear">Clear</button><span class="err" id="dsay"></span></div>'+
-  '<p class="note" style="margin-top:10px">The clock starts when the container is available for pick-up, not when the vessel berths. Free time and the daily rate both come from the tariff or the service contract and differ by location, carrier and equipment.</p></section>'+
-  (S.dd.length?'<section class="card"><div class="lab">Exposure</div><table style="margin-top:8px"><thead><tr><th>Ref</th><th>Clock start</th><th class="num">Free</th><th class="num">Elapsed</th><th class="num">Chargeable</th><th class="num">Rate</th><th class="num">Qty</th><th class="num">Exposure</th><th></th></tr></thead><tbody>'+
-   S.dd.map((r,i)=>'<tr><td>'+esc(r.ref)+'</td><td>'+esc(r.start)+'</td><td class="num">'+r.free+'</td><td class="num">'+r.el+'</td><td class="num">'+(r.days>0?'<b style="color:var(--amber)">'+r.days+'</b>':'0')+'</td><td class="num">'+money(r.rate)+'</td><td class="num">'+r.qty+'</td><td class="num">'+money(r.exp)+'</td>'+
+  '<p class="note" style="margin-top:10px">At destination the clock starts when the container is available for pick-up, not when the vessel berths. At origin it starts when the empty is released to the shipper and runs until the full box is gated in, which is a different clock with a different owner and is the one that catches people out. Free time and the daily rate both come from the tariff or the service contract and differ by location, carrier and equipment.</p></section>'+
+  (S.dd.length?'<section class="card"><div class="lab">Exposure</div><table style="margin-top:8px"><thead><tr><th>Ref</th><th>Leg</th><th>Clock start</th><th class="num">Free</th><th class="num">Elapsed</th><th class="num">Chargeable</th><th class="num">Rate</th><th class="num">Qty</th><th class="num">Exposure</th><th></th></tr></thead><tbody>'+
+   S.dd.map((r,i)=>'<tr><td>'+esc(r.ref)+'</td><td><span class="badge '+(r.leg==='origin'?'b':'n')+'">'+(r.leg==='origin'?'Origin':'Destination')+'</span></td><td>'+esc(r.start)+'</td><td class="num">'+r.free+'</td><td class="num">'+r.el+'</td><td class="num">'+(r.days>0?'<b style="color:var(--amber)">'+r.days+'</b>':'0')+'</td><td class="num">'+money(r.rate)+'</td><td class="num">'+r.qty+'</td><td class="num">'+money(r.exp)+'</td>'+
    '<td><button class="btn sec" data-book="'+i+'">Book to ledger</button></td></tr>').join('')+'</tbody></table></section>'
    :'<div class="empty">Nothing tracked. Add a container with its free days and daily rate from the tariff.</div>');
 };
@@ -827,7 +830,7 @@ WIRE.dd=()=>{
     if(!start||isNaN(free)||isNaN(rate)){$('dsay').textContent='Needs a clock start, free days and a daily rate.';return;}
     const el=Math.max(0,Math.floor((Date.now()-new Date(start+'T00:00:00').getTime())/86400000));
     const days=Math.max(0,el-free), exp=days*rate*qty;
-    S.dd.unshift({ref:ref||'—',start:start,free:free,rate:rate,qty:qty,el:el,days:days,exp:exp});
+    S.dd.unshift({ref:ref||'—',leg:($('dleg')?$('dleg').value:'destination'),start:start,free:free,rate:rate,qty:qty,el:el,days:days,exp:exp});
     save();render();
   };
   document.querySelectorAll('[data-book]').forEach(b=>b.onclick=()=>{
@@ -1112,6 +1115,82 @@ VIEW.command=()=>{
 };
 
 /* ---------- THE CASE ---------- */
+
+/* ---------- KPI SCORECARDS ---------- */
+function kpiNum(){
+  const q=S.queue||[],al=S.al.rows||[],bk=S.bk.list||[],cov=coverage();
+  const worked=q.filter(x=>x.done).length;
+  const withAl=al.filter(r=>r.alloc>0);
+  const promised=withAl.reduce((a,r)=>a+r.alloc,0),against=withAl.reduce((a,r)=>a+(r.booked||0),0);
+  const planned=al.filter(r=>r.plan>0),pl=planned.reduce((a,r)=>a+r.plan,0),pb=planned.reduce((a,r)=>a+(r.booked||0),0);
+  const hrs=al.filter(r=>r.hrs!=null);
+  const dnd=(S.dd||[]).filter(r=>r.leg==='origin');
+  const dndCost=dnd.reduce((a,r)=>a+r.exp,0),dndLate=dnd.filter(r=>r.days>0).length;
+  return {
+    confirmHrs:hrs.length?hrs.reduce((a,r)=>a+r.hrs,0)/hrs.length:null,
+    allocHonoured:promised?Math.round(against/promised*100):null,
+    planAdher:pl?Math.round(pb/pl*100):null,
+    bkClean:bk.length?Math.round(bk.filter(b=>!b.missing.length).length/bk.length*100):null,
+    docClean:dcResult?Math.round(dcResult.checks.filter(c=>c.s==='pass').length/Math.max(1,dcResult.checks.filter(c=>c.s!=='skipped').length)*100):null,
+    cov:cov.pct, worked:q.length?Math.round(worked/q.length*100):null,
+    gapsOpen:S.gaps.open, gapsClosed:S.gaps.adopted.length,
+    priced:(S.ledger||[]).length, dndCost:dndCost, dndLate:dndLate, dndN:dnd.length
+  };
+}
+const KPIS=[
+ ['customer','Customer','What the shipper is accountable for. These are the ones a provider is usually blamed for and cannot control.',[
+  ['Booking given with enough notice','average hours the carrier took to confirm is not this, but short notice is what drives it','confirmHrs','h'],
+  ['Booked against own plan','volume actually booked against the volume the customer nominated','planAdher','%'],
+  ['Booking data complete first time','records that arrived carrying every required field','bkClean','%'],
+  ['Cargo out of premises on time','actual gate-out against the agreed window',null,null],
+  ['Documents right first time','checks that agreed, of those that could be checked','docClean','%']]],
+ ['carrier','2PL and 3PL','What the carrier or forwarder committed to. Measured on what they control, not on the market.',[
+  ['Booking confirmation turnaround','average hours from request to confirmation','confirmHrs','h'],
+  ['Allocation honoured','volume lifted against the space promised','allocHonoured','%'],
+  ['Equipment released on time','empty available against the agreed date',null,null],
+  ['Vessel or flight departed to schedule','actual departure against the booked departure',null,null],
+  ['Transit achieved against quoted','actual transit against the transit sold',null,null]]],
+ ['tower','4PL','What the tower controls. Freight rate is deliberately not here, and that is the point.',[
+  ['Rule coverage','events the ruleset already covered, so nobody improvised','cov','%'],
+  ['Exceptions closed','events worked against events received','worked','%'],
+  ['Gaps raised and still open','an uncovered event that has not produced a rule yet','gapsOpen','n'],
+  ['Gaps closed into rules','candidate rules adopted, so the next occurrence is covered','gapsClosed','n'],
+  ['Cost events priced','costs booked against a cause and a party as they happened','priced','n'],
+  ['Origin detention incurred','what the clock cost before the box reached the terminal','dndCost','$']]]
+];
+function kpiVal(k,u,n){
+  const v=n[k];
+  if(v==null)return null;
+  return u==='%'?v+'%':u==='h'?v.toFixed(0)+'h':u==='$'?money(v):String(v);
+}
+VIEW.kpi=()=>{
+  const n=kpiNum();
+  const agreed=S.kpi.agreed||{};
+  const all=KPIS.reduce((a,g)=>a.concat(g[3].map(r=>g[0]+'|'+r[0])),[]);
+  const nAgreed=all.filter(k=>agreed[k]).length;
+  const measured=KPIS.reduce((a,g)=>a+g[3].filter(r=>r[2]&&kpiVal(r[2],r[3],n)!=null).length,0);
+  return head('Three scorecards, not one','KPI',
+    'The customer, the carrier and the tower are each accountable for different things. Measuring all three on one number is how a programme gets cancelled for something it never controlled.')+
+  tiles([['Measures with a number',measured+' of '+all.length],['Basis agreed',nAgreed+' of '+all.length],['Origin detention',n.dndN?money(n.dndCost):'\u2013']])+
+  KPIS.map(g=>'<section class="card"><div class="lab">'+esc(g[1])+'</div>'+
+    '<p class="say" style="margin-top:6px;max-width:52em">'+esc(g[2])+'</p>'+
+    '<table style="margin-top:10px"><thead><tr><th>Measure</th><th>What it compares</th><th class="num">Now</th><th>Basis agreed</th></tr></thead><tbody>'+
+    g[3].map(r=>{
+      const key=g[0]+'|'+r[0],v=r[2]?kpiVal(r[2],r[3],n):null;
+      return '<tr><td><b>'+esc(r[0])+'</b></td><td class="say">'+esc(r[1])+'</td>'+
+      '<td class="num">'+(v==null?'<span class="say">no source loaded</span>':'<b>'+v+'</b>')+'</td>'+
+      '<td><label class="say"><input type="checkbox" data-kpi="'+esc(key)+'"'+(agreed[key]?' checked':'')+' style="width:auto;margin-right:6px">'+(agreed[key]?'agreed':'not agreed')+'</label></td></tr>';
+    }).join('')+'</tbody></table></section>').join('')+
+  '<section class="card"><div class="lab">Why the basis column is the important one</div>'+
+  '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">A measure with no agreed basis is not a measure. It is two numbers waiting for a meeting. Each side arrives with its own figure, the review is spent reconciling rather than deciding, and the programme is judged on whichever number the loudest party brought. Agreeing the basis before go-live costs an afternoon. Agreeing it afterwards costs the contract.</p>'+
+  '<p class="note" style="margin-top:12px">'+(nAgreed<all.length?(all.length-nAgreed)+' of these have no agreed basis. Each one is a gap: put it through the Gaps screen and the tower drafts the rule that names the source of truth and the owner.':'Every measure here has an agreed basis. That is rarer than it sounds.')+'</p></section>'+
+  '<section class="card"><div class="lab">What the tower is not measured on</div>'+
+  '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">Freight rate movement is absent from the 4PL scorecard on purpose. Rates move further in a quarter than a control tower saves in a year, so in a falling market the programme looks brilliant and in a rising one it looks like overhead, and neither reading has anything to do with how well it was run. What the tower controls is decision latency and coverage. Those are the numbers above.</p></section>';
+};
+WIRE.kpi=()=>{
+  document.querySelectorAll('[data-kpi]').forEach(c=>c.onchange=()=>{
+    S.kpi.agreed[c.dataset.kpi]=c.checked;save();render();});
+};
 
 /* ---------- SPOT QUOTES ---------- */
 function spLaneHasContract(lane){
