@@ -1076,12 +1076,26 @@ VIEW.command=()=>{
   const rules=allRules(),hits={};
   q.forEach(x=>{if(x.ref)hits[x.ref]=(hits[x.ref]||0)+1;});
   const mx=Math.max(exposure,booked,rec,1);
+  const clExp=(S.cl.rows||[]).reduce((a,s)=>{const c=clClocks(s,S.cl.cfg);return a+c.demCost+c.detCost;},0);
+  const invDisp=(S.inv.lines||[]).length?invTotals(invVerify(S.inv.lines,S.inv.cfg)).disp:0;
+  const floatOut=(S.inv.paid||[]).filter(p=>!p.back).reduce((a,p)=>a+p.amt,0);
   const live=[];
   if(c.queue)live.push([c.queue+' event'+(c.queue===1?'':'s')+' open in the queue','Sorted by what closes first',0]);
   if(c.gaps)live.push([c.gaps+' gap'+(c.gaps===1?'':'s')+' raised and not closed','No rule covers these. Nothing was improvised',0]);
   if(c.decisions)live.push([c.decisions+' decision'+(c.decisions===1?'':'s')+' waiting on a call','The agent has costed the options',0]);
   if(exposure>0)live.push([money(exposure)+' of demurrage exposure running','Free time is counting down',0]);
   if(urgent)live.push([urgent+' watchlist event'+(urgent===1?'':'s')+' inside seven days','Hand-kept entries',0]);
+  const notClosed=(S.cl.rows||[]).filter(s=>!clState(s).closed).length;
+  if(notClosed)live.push([notClosed+' shipment'+(notClosed===1?'':'s')+' delivered but not closed','Detention runs until the empty is back',0]);
+  const bkDraft=(S.bk.list||[]).filter(b=>b.missing.length).length;
+  if(bkDraft)live.push([bkDraft+' booking'+(bkDraft===1?'':'s')+' held as a draft','A required field was missing. Nothing was inferred',0]);
+  const invRes=(S.inv.lines||[]).length?invVerify(S.inv.lines,S.inv.cfg):[];
+  const invBad=invRes.filter(r=>r.flags.length).length;
+  if(invBad)live.push([invBad+' invoice line'+(invBad===1?'':'s')+' failed the audit','Not paid. Raised and recovered',0]);
+  const trMiss=(S.tr.rows||[]).filter(s=>trState(s).k==='miss').length;
+  if(trMiss)live.push([trMiss+' shipment'+(trMiss===1?'':'s')+' missing the required date','Re-route options go to the customer costed',0]);
+  const spOpen=(S.sp.reqs||[]).filter(r=>r.awarded==null).length;
+  if(spOpen)live.push([spOpen+' spot request'+(spOpen===1?'':'s')+' open','No contracted rate on the lane',0]);
   if(!live.length)live.push(['Nothing open','Load a day into the queue to see the tower work',1]);
   const places=new Set();S.queue.forEach(x=>{const m=/^([A-Z]{2})[-_]/.exec(String(x.id||''));if(m&&PORTS[m[1]])places.add(m[1]);});
   return head('Where the account stands','Live','Everything on this page is computed from what the other screens hold. Nothing is illustrative.')+
@@ -1116,10 +1130,13 @@ VIEW.command=()=>{
    rules.map(r=>'<div class="rc'+(hits[r.ref]?' on':'')+'"><div class="r">'+esc(r.ref)+'</div><div class="h">'+(hits[r.ref]||0)+'</div></div>').join('')+
    '</div><p class="note" style="margin-top:11px">A lit cell caught at least one event today. A dark one is a rule the day did not need, which is not the same as a rule you can delete.</p></section>'+
   '<section class="card"><div class="lab">Money in play</div>'+
-   ((exposure||booked)?
+   ((exposure||booked||clExp||invDisp||floatOut)?
      mbar('Demurrage exposure',exposure,mx,'var(--red)')+
      mbar('Booked to ledger',booked,mx,'var(--ink)')+
-     mbar('Of that, recoverable',rec,mx,'var(--green)')
+     mbar('Of that, recoverable',rec,mx,'var(--green)')+
+     (clExp>0?mbar('Destination clocks still running',clExp,Math.max(mx,clExp),'var(--red)'):'')+
+     (invDisp>0?mbar('Invoice lines in dispute',invDisp,Math.max(mx,invDisp),'var(--amber)'):'')+
+     (floatOut>0?mbar('Paid out, not yet recovered',floatOut,Math.max(mx,floatOut),'var(--blue)'):'')
     :'<div class="empty" style="margin-top:11px">No cost booked yet. Exposure appears once containers are tracked on the demurrage screen, and booked cost once entries are made on the ledger.</div>')+
    '</section>'+
   '<section class="card"><div class="lab">What needs a person today</div><div class="stream">'+
@@ -2234,7 +2251,7 @@ VIEW.pitch=()=>{
   '<p style="font-size:15px;line-height:1.65;margin:9px 0 0;max-width:46em">Ian Chua. Nineteen years in APAC supply chain, specialising in 4PL, LLP and control tower operations, from the provider side.</p>'+
   '<p class="say" style="margin-top:11px;line-height:1.75;max-width:52em">In practice that has meant regional control tower operations across 22 markets, multi-LSP orchestration across ocean, air and road, governance frameworks and KPI structures agreed with shippers before go-live, cost-to-serve analysis and commercial model design, and taking over programmes that were already in trouble.</p>'+
   '<p class="say" style="margin-top:11px;line-height:1.75;max-width:52em">This tool is built from that experience and from nothing else. No employer\u2019s system, no client\u2019s data, no one else\u2019s methodology. Every rule here was written from scratch, and every number on these screens comes from what you load into your own browser.</p></section>'+
-  '<section class="card"><div class="lab">The honest limits</div><p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">There is no carrier feed. Events arrive by paste or by mailbox, which is what a first client can actually supply. Matching is literal keyword work and reports a near miss as a gap rather than forcing it into the closest rule. Risk and maritime are watchlists kept by hand. None of that stops the tower running; all of it is cheaper to fix once a real operation is behind it.</p></section>';
+  '<section class="card"><div class="lab">The honest limits</div><p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">There is no carrier feed, no AIS and no API. Everything arrives by paste, by file or by mailbox, which is what a first client can actually supply. Booking reads a table, not an SAP message. Documents read a table, not a scanned PDF — extraction from an unseen layout needs a model, and a model reads but never judges. Matching is literal keyword work and reports a near miss as a gap rather than forcing it into the closest rule. An adjusted arrival is a carrier date plus a number somebody owns, not a prediction. Compliance against a destination’s own requirements and against a letter of credit is not here. Risk and market are watchlists kept by hand. None of that stops the tower running; all of it is cheaper to fix once a real operation is behind it.</p></section>';
 };
 render();
 </script></body></html>
