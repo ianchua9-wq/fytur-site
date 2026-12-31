@@ -462,7 +462,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:(S.queue.length?Math.max(0,DECISIONS.length-S.dec.i):0), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -1075,7 +1075,7 @@ VIEW.command=()=>{
    '<div class="herostats">'+
    '<div class="hs"><div class="n">'+c.queue+'</div><div class="d">open in queue</div></div>'+
    '<div class="hs"><div class="n" style="color:'+(c.gaps?'var(--amber)':'inherit')+'">'+c.gaps+'</div><div class="d">gaps open</div></div>'+
-   '<div class="hs"><div class="n">'+c.decisions+'</div><div class="d">decisions waiting</div></div>'+
+   '<div class="hs"><div class="n">'+(S.queue.length?c.decisions:0)+'</div><div class="d">'+(S.queue.length?'decisions waiting':Math.max(0,DECISIONS.length-S.dec.i)+' worked examples, not a live queue')+'</div></div>'+
    '<div class="hs"><div class="n">'+(n?Math.round(a/n*100)+'%':'\u2013')+'</div><div class="d">agreed with agent</div></div>'+
    '</div></section>'+
   '<section class="card"><div class="lab">The day\'s triage</div>'+
