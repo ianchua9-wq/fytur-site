@@ -439,7 +439,9 @@ if(!Array.isArray(S.in.log))S.in.log=[];
 if(!S.rev||typeof S.rev!=='object')S.rev={snaps:[]};
 if(!Array.isArray(S.rev.snaps))S.rev.snaps=[];
 if(!S.inv.cfg)S.inv.cfg={codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6};
-const SHOW=200, KEEP=2000;
+const SHOW=200, KEEP=2000, KEEP_EVENTS=1000;
+let lastKept={};
+function keepNote(k,kept,total){lastKept[k]={kept:kept,total:total};}
 let saveState='ok';
 function boundedState(){
   const c=Object.assign({},S);
@@ -812,7 +814,8 @@ const VIEW={},WIRE={};
 
 /* ---------- QUEUE ---------- */
 VIEW.queue=()=>{
-  const open=S.queue.filter(q=>!q.done),done=S.queue.filter(q=>q.done);
+  const openAll=S.queue.filter(q=>!q.done),doneAll=S.queue.filter(q=>q.done);
+  const open=openAll.slice(0,SHOW),done=doneAll.slice(0,SHOW);
   const gaps=open.filter(q=>!q.ref).length;
   return head('Exception queue','Events','One line per event. The tower applies step 0 to each, sorts by what closes first, and marks anything no rule covers.','<div class="btnrow" style="margin:0"><button class="btn sec" id="qexport">Export log</button></div>')+
   tiles([['In queue',open.length],['No rule covers',gaps],['Worked',done.length]])+
@@ -1455,7 +1458,8 @@ function invRun(src){
   const lines=p.rows.slice(1).map(r=>({inv:g(r,'inv'),ref:g(r,'ref'),lane:g(r,'lane'),code:g(r,'code'),
     desc:g(r,'desc'),qty:num(g(r,'qty')),amt:num(g(r,'amt')),ccy:g(r,'ccy')})).filter(r=>r.code||r.amt!=null);
   if(!lines.length){sayTo('invsay','No invoice lines read from that file.');return;}
-  S.inv.lines=lines;save();render();
+  keepNote('invoice',Math.min(lines.length,KEEP),lines.length);
+  S.inv.lines=lines.slice(0,KEEP);save();render();
 }
 
 /* ---------- CLOSE-OUT ---------- */
@@ -1562,7 +1566,8 @@ function clRun(src){
   const rows=p.rows.slice(1).map(r=>({ref:g(r,'ref'),mode:g(r,'mode'),disch:g(r,'disch'),cleared:g(r,'cleared'),
     gate:g(r,'gate'),leg:g(r,'leg'),deliv:g(r,'deliv'),pod:g(r,'pod'),empty:g(r,'empty')})).filter(r=>r.ref);
   if(!rows.length){sayTo('clsay','No shipments read from that file.');return;}
-  S.cl.rows=rows;save();render();
+  keepNote('close-out',Math.min(rows.length,KEEP),rows.length);
+  S.cl.rows=rows.slice(0,KEEP);save();render();
 }
 
 /* ---------- MAIN LEG ---------- */
@@ -1703,7 +1708,8 @@ function trRun(src){
     vessel:g(r,'vessel'),etd:g(r,'etd'),promised:g(r,'promised'),eta:g(r,'eta'),need:g(r,'need'),adj:0,why:''}))
     .filter(r=>r.ref);
   if(!rows.length){sayTo('trsay','No shipments read from that file.');return;}
-  S.tr.rows=rows;save();render();
+  keepNote('transit',Math.min(rows.length,KEEP),rows.length);
+  S.tr.rows=rows.slice(0,KEEP);save();render();
 }
 
 /* ---------- KPI SCORECARDS ---------- */
@@ -1964,7 +1970,8 @@ function alRun(src){
     alloc:num(g(r,'alloc'))||0,plan:num(g(r,'plan'))||0,booked:num(g(r,'booked'))||0,
     rate:num(g(r,'rate')),hrs:num(g(r,'hrs'))})).filter(r=>r.lane);
   if(!rows.length){sayTo('alsay','No lanes read from that file.');return;}
-  S.al.rows=rows;save();render();
+  keepNote('allocation',Math.min(rows.length,KEEP),rows.length);
+  S.al.rows=rows.slice(0,KEEP);save();render();
 }
 
 /* ---------- DOCUMENT VERIFICATION ---------- */
@@ -2218,7 +2225,8 @@ function bkBuild(map,tier){
     made.push({f:f,tier:tier,missing:missing});
   });
   if(!made.length){sayTo('bksay','Those columns came back empty. Pick different ones.');return false;}
-  S.bk.list=made.concat(S.bk.list).slice(0,300);
+  keepNote('booking',Math.min(made.length,KEEP),made.length);
+  S.bk.list=made.concat(S.bk.list).slice(0,KEEP);
   const held=made.filter(b=>b.missing.length).length;
   if(held)S.gaps.open+=held;
   bkHead=null;bkRows=null;save();render();return true;
@@ -2345,6 +2353,9 @@ function evRun(src){
     if(ei>=0)lines=p.rows.slice(1).map(r=>String(ri>=0?r[ri]||'':'')+' | '+String(r[ei]||'')).filter(l=>l.replace(/[|\s]/g,'').length);
   }
   if(!lines.length)lines=parseLines(txt);
+  const totalLines=lines.length;
+  if(lines.length>KEEP_EVENTS)lines=lines.slice(0,KEEP_EVENTS);
+  keepNote('events',lines.length,totalLines);
   let added=0;
   lines.forEach(l=>{
     const c=splitCols(l);
@@ -2451,8 +2462,9 @@ WIRE.intake=()=>{
         const targets=picks.map(x=>{
           let loaded=0;
           try{loaded=x.s.run(text)||0;}catch(e){loaded=0;}
+          const kp=lastKept[x.s.screen]||lastKept[x.s.k]||null;
           return {as:x.s.n,screen:x.s.screen,go:x.s.go,conf:x.sigs>=2?'confident':'likely',
-                  loaded:loaded,matched:x.matched,missing:x.missing};
+                  loaded:loaded,kept:kp?kp.kept:null,readTotal:kp?kp.total:null,matched:x.matched,missing:x.missing};
         });
         S.in.log.unshift({name:f.name,rows:p.rows.length-1,cols:hd.length,head:hd,
           truncated:!!p.truncated,targets:targets});
@@ -2615,16 +2627,24 @@ WIRE.review=()=>{
 /* ---------- ACTION REGISTER ---------- */
 function actDerived(){
   const a=[],add=(src,ref,what,why,sev)=>a.push({id:src+'|'+ref+'|'+what.slice(0,40),src:src,ref:ref,what:what,why:why,sev:sev});
-  (S.bk.list||[]).filter(b=>b.missing.length).forEach(b=>
+  const bkDr=(S.bk.list||[]).filter(b=>b.missing.length);
+  bkDr.slice(0,15).forEach(b=>
     add('Booking',b.f.ref||'\u2014','Supply the missing '+b.missing.join(' and '),'Held as a draft. A booking is a commitment and nothing was inferred','high'));
+  if(bkDr.length>15)add('Booking','\u2014',(bkDr.length-15).toLocaleString('en-US')+' more bookings are held as drafts','Usually one unmapped column, not one problem per record','high');
   if(dcResult)dcResult.checks.filter(c=>c.s==='fail').forEach(c=>
     add('Documents',dcResult.h.inv||dcResult.h.bref||'\u2014','Resolve: '+c.n,String(c.d).replace(/<[^>]*>/g,''),'high'));
-  if((S.inv.lines||[]).length)invVerify(S.inv.lines,S.inv.cfg).filter(r=>r.flags.length).forEach(r=>
+  const ivBad=(S.inv.lines||[]).length?invVerify(S.inv.lines,S.inv.cfg).filter(r=>r.flags.length):[];
+  ivBad.slice(0,15).forEach(r=>
     add('Invoice',r.l.ref||r.l.inv||'\u2014','Dispute '+r.l.code+' on '+(r.l.inv||'the invoice'),r.flags.map(f=>f[0]).join('; '),'high'));
-  (S.cl.rows||[]).filter(s=>!clState(s).closed).forEach(s=>
+  if(ivBad.length>15)add('Invoice','\u2014',(ivBad.length-15).toLocaleString('en-US')+' more invoice lines failed the audit','Open the Invoice screen for the full list','high');
+  const clOpen=(S.cl.rows||[]).filter(s=>!clState(s).closed);
+  clOpen.slice(0,15).forEach(s=>
     add('Close-out',s.ref,'Close: '+clState(s).missing.join(', '),'Detention runs until the empty is back','med'));
-  (S.tr.rows||[]).filter(s=>trState(s).k==='miss').forEach(s=>
+  if(clOpen.length>15)add('Close-out','\u2014',(clOpen.length-15).toLocaleString('en-US')+' more shipments are not closed','Open the Close-out screen to work through them','med');
+  const trMiss=(S.tr.rows||[]).filter(s=>trState(s).k==='miss');
+  trMiss.slice(0,15).forEach(s=>
     add('Main leg',s.ref,'Put re-route options to the customer',trState(s).t+' against the required date','high'));
+  if(trMiss.length>15)add('Main leg','\u2014',(trMiss.length-15).toLocaleString('en-US')+' more shipments miss their required date','Open the Main leg screen to work through them','high');
   (S.sp.reqs||[]).filter(r=>r.awarded==null).forEach(r=>
     add('Spot quote',r.lane,'Award or close the spot request',r.q.length?r.q.length+' quote(s) in':'no quotes in yet','med'));
   (S.dd||[]).filter(r=>r.days>0).forEach(r=>
