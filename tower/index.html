@@ -465,7 +465,7 @@ const DECISIONS=[
  diff:"Judgement"}
 ];
 const LS='fytur-ct-v1';
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},in:{log:[]},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],rs:{over:{},add:[],retired:{},log:[]},bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},in:{log:[]},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
 if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
@@ -494,6 +494,11 @@ if(!Array.isArray(S.tar.rows))S.tar.rows=[];
 if(!S.in||typeof S.in!=='object')S.in={log:[]};
 if(!Array.isArray(S.in.log))S.in.log=[];
 if(!S.rev||typeof S.rev!=='object')S.rev={snaps:[]};
+if(!S.rs||typeof S.rs!=='object')S.rs={over:{},add:[],retired:{},log:[]};
+if(!S.rs.over||typeof S.rs.over!=='object')S.rs.over={};
+if(!Array.isArray(S.rs.add))S.rs.add=[];
+if(!S.rs.retired||typeof S.rs.retired!=='object')S.rs.retired={};
+if(!Array.isArray(S.rs.log))S.rs.log=[];
 if(!Array.isArray(S.rev.snaps))S.rev.snaps=[];
 if(!S.inv.cfg)S.inv.cfg={codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6};
 const SHOW=200, KEEP=2000, KEEP_EVENTS=1000;
@@ -532,7 +537,23 @@ const norm=t=>(' '+String(t).toLowerCase().replace(/[^a-z0-9]+/g,' ')+' ').repla
 const money=n=>(n<0?'-':'')+'USD '+Math.abs(Math.round(n)).toLocaleString('en-US');
 const clock=n=>{const m=8*60+31+n*7;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');};
 
-function allRules(){return RULES.concat(S.gaps.adopted);}
+function baseRules(){return RULES.concat(S.gaps.adopted||[],(S.rs&&S.rs.add)||[]);}
+function allRules(){
+  const ov=(S.rs&&S.rs.over)||{},rt=(S.rs&&S.rs.retired)||{};
+  return baseRules().filter(r=>!rt[r.ref]).map(r=>{
+    const o=ov[r.ref];
+    return o?Object.assign({},r,{t:o.t!=null?o.t:r.t,d:o.d!=null?o.d:r.d,e:o.e!=null?o.e:r.e,r:o.r!=null?o.r:r.r,_edited:true}):r;
+  });
+}
+function retiredRules(){const rt=(S.rs&&S.rs.retired)||{};return baseRules().filter(r=>rt[r.ref]);}
+function nextRuleRef(){
+  let m=0;baseRules().forEach(r=>{const x=/^E-(\d+)$/.exec(r.ref);if(x)m=Math.max(m,parseInt(x[1],10));});
+  return 'E-'+String(m+1).padStart(2,'0');
+}
+function rsLog(ref,what,frm,to){
+  S.rs.log.unshift({on:today(),ref:ref,what:what,from:frm==null?'':String(frm),to:to==null?'':String(to)});
+  S.rs.log=S.rs.log.slice(0,200);
+}
 function match(text){
   const low=norm(text);let best=null,bs=0;
   for(const r of allRules()){let s=0;
@@ -567,6 +588,7 @@ function bookCost(ref,cause,party,amount,recoverable){
 const SCREENS=[
  {k:'command',n:'Live',pill:null},
  {k:'brief',n:'Brief',pill:null},
+ {k:'ruleset',n:'Ruleset',pill:null},
  {k:'intake',n:'Intake',pill:null},
  {k:'board',n:'Board',pill:null},
  {k:'review',n:'Review',pill:null},
@@ -591,7 +613,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, brief:0, chain:0, flow:0, intake:0, board:0, review:0, actions:(S.act&&S.act.manual?S.act.manual.filter(m=>!m.done).length:0)+S.gaps.open, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, brief:0, ruleset:0, chain:0, flow:0, intake:0, board:0, review:0, actions:(S.act&&S.act.manual?S.act.manual.filter(m=>!m.done).length:0)+S.gaps.open, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -625,7 +647,7 @@ function csvCell(v,d){const s=String(v==null?'':v).replace(/[\r\n\t]+/g,' ');ret
 function csv(rows,sep){const d=sep||',';return rows.map(r=>r.map(v=>csvCell(v,d)).join(d)).join('\r\n');}
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function dayLog(sep){
-  const rows=[['Control tower log',today()],['Rules in force',RULES.length+S.gaps.adopted.length],['Events in record',S.queue.length],[]];
+  const rows=[['Control tower log',today()],['Rules in force',allRules().length],['Events in record',S.queue.length],[]];
   rows.push(['EVENTS']);
   rows.push(['Ref','Event','Rule cited','Action taken','Decides','Status']);
   if(!S.queue.length)rows.push(['(none)']);
@@ -1203,6 +1225,109 @@ VIEW.brief=()=>{
   '<section class="card"><div class="lab">Why this is not yet automatic</div>'+
    '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">This brief is composed in your browser, from files you loaded in your browser. Nothing has been sent anywhere, and nothing can be, because a web page cannot wake up at seven in the morning and write to you. Making it arrive on its own needs a scheduled job that collects the files, runs the rules and sends the result \u2014 which is a different thing to build, and the honest next step rather than a setting to switch on here.</p></section>';
 };
+/* ---------- THE RULESET ---------- */
+let rsEdit=null;
+function rsOrigin(ref){
+  if((S.rs.add||[]).some(r=>r.ref===ref))return 'Written here';
+  if((S.gaps.adopted||[]).some(r=>r.ref===ref))return 'Adopted from a real event';
+  return 'Shipped with the tower';
+}
+function rsExport(){
+  return JSON.stringify({kind:'fytur-control-tower-ruleset',version:1,exported:today(),
+    rules:allRules().map(r=>({ref:r.ref,title:r.t,decision:r.d,escalate:r.e,resolution:r.r,keywords:r.k||[],origin:rsOrigin(r.ref)})),
+    retired:retiredRules().map(r=>({ref:r.ref,title:r.t,retiredOn:S.rs.retired[r.ref].on,because:S.rs.retired[r.ref].why})),
+    changes:S.rs.log},null,2);
+}
+VIEW.ruleset=()=>{
+  const live=allRules(),ret=retiredRules(),log=S.rs.log||[];
+  const edited=live.filter(r=>r._edited).length;
+  const hand=(S.rs.add||[]).length,adopted=(S.gaps.adopted||[]).length;
+  const row=r=>{
+    const open=rsEdit===r.ref;
+    return '<tr><td><span class="ref">'+esc(r.ref)+'</span></td>'+
+      '<td>'+esc(r.t)+(r._edited?' <span class="badge a">edited here</span>':'')+'</td>'+
+      '<td class="say">'+esc(rsOrigin(r.ref))+'</td>'+
+      '<td><button class="btn sec rsed" data-ref="'+esc(r.ref)+'">'+(open?'Close':'Open')+'</button></td></tr>'+
+      (open?'<tr><td colspan="4" style="background:var(--panel2)">'+
+        '<div class="lab" style="margin-bottom:8px">What this rule says</div>'+
+        '<label>Title</label><input id="rst" value="'+esc(r.t)+'">'+
+        '<label style="margin-top:9px;display:block">What is to be done</label><textarea id="rsd" style="min-height:76px">'+esc(r.d)+'</textarea>'+
+        '<label style="margin-top:9px;display:block">Escalate when</label><textarea id="rse" style="min-height:52px">'+esc(r.e||'')+'</textarea>'+
+        '<label style="margin-top:9px;display:block">Counts as resolved when</label><textarea id="rsr" style="min-height:52px">'+esc(r.r||'')+'</textarea>'+
+        '<div class="btnrow"><button class="btn" id="rssave">Put this version in force</button>'+
+        '<button class="btn sec" id="rsrevert">Go back to the original wording</button>'+
+        '<button class="btn sec" id="rsretire">Retire this rule</button></div>'+
+        '<p class="note" style="margin-top:10px">Retiring is not deleting. The rule leaves the matcher, stays on this screen with the date and the reason, and comes back if you restore it. A tower that quietly loses a rule cannot be audited.</p>'+
+        '</td></tr>':'');
+  };
+  return head('What the tower is allowed to decide','Ruleset',
+    'Every rule in force, who it came from, and what changed. This is the part a customer negotiates, so it has to be editable without going back to whoever built the tower.',
+    '<div class="chips" style="align-self:flex-start"><button class="chip" id="rsnew">Write a new rule</button><button class="chip" id="rsdl">Export the ruleset</button></div>')+
+  bigNums([
+    [String(live.length),'Rules in force','Checked against every event',''],
+    [String(edited),'Reworded here',edited?'Original wording is kept and can be restored':'None changed from how they shipped',edited?'wa':''],
+    [String(adopted+hand),'Added after the fact',adopted+' from a real event, '+hand+' written by hand',''],
+    [String(ret.length),'Retired',ret.length?'Out of the matcher, still on the record':'None retired',ret.length?'wa':'']
+  ])+
+  '<section class="card"><div class="lab">In force</div>'+
+   '<table style="margin-top:8px"><thead><tr><th>Reference</th><th>What it covers</th><th>Where it came from</th><th></th></tr></thead><tbody>'+
+   live.map(row).join('')+'</tbody></table></section>'+
+  (ret.length?'<section class="card"><div class="lab">Retired</div><table style="margin-top:8px"><thead><tr><th>Reference</th><th>What it covered</th><th>Retired</th><th>Because</th><th></th></tr></thead><tbody>'+
+    ret.map(r=>'<tr><td><span class="ref">'+esc(r.ref)+'</span></td><td>'+esc(r.t)+'</td><td class="say">'+esc(S.rs.retired[r.ref].on)+'</td><td class="say">'+esc(S.rs.retired[r.ref].why||'no reason given')+'</td>'+
+      '<td><button class="btn sec rsre" data-ref="'+esc(r.ref)+'">Put back in force</button></td></tr>').join('')+'</tbody></table></section>':'')+
+  '<section class="card"><div class="lab">What changed, and when</div>'+
+   (log.length?'<table style="margin-top:8px"><thead><tr><th>Date</th><th>Reference</th><th>Change</th><th>From</th><th>To</th></tr></thead><tbody>'+
+     log.slice(0,40).map(x=>'<tr><td class="say">'+esc(x.on)+'</td><td><span class="ref">'+esc(x.ref)+'</span></td><td>'+esc(x.what)+'</td>'+
+       '<td class="say">'+esc(x.from.slice(0,90)+(x.from.length>90?'\u2026':''))+'</td><td class="say">'+esc(x.to.slice(0,90)+(x.to.length>90?'\u2026':''))+'</td></tr>').join('')+
+     '</tbody></table>'+moreNote(Math.min(40,log.length),log.length,'changes')
+     :'<div class="empty" style="margin-top:11px">Nothing has been changed yet. Every edit, retirement and restoration lands here with the wording it replaced.</div>')+
+   '</section>'+
+  '<section class="card"><div class="lab">Why this screen exists</div>'+
+   '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">The whole argument of this tower is that control towers fail on who is allowed to decide, not on data. A ruleset nobody at the customer can read, change or take away with them is the same failure wearing a different coat. So the rules are editable here, every change is dated against the wording it replaced, retiring is reversible, and the entire set exports as one file that can be put in front of a lawyer or handed to the next provider.</p></section>';
+};
+WIRE.ruleset=()=>{
+  document.querySelectorAll('.rsed').forEach(b=>b.onclick=()=>{rsEdit=(rsEdit===b.dataset.ref)?null:b.dataset.ref;render();});
+  document.querySelectorAll('.rsre').forEach(b=>b.onclick=()=>{
+    const ref=b.dataset.ref,why=S.rs.retired[ref]?S.rs.retired[ref].why:'';
+    delete S.rs.retired[ref];rsLog(ref,'Put back in force','retired: '+why,'in force');save();render();});
+  if(rsEdit){
+    const base=baseRules().find(r=>r.ref===rsEdit),cur=allRules().find(r=>r.ref===rsEdit)||base;
+    const sv=$('rssave');
+    if(sv)sv.onclick=()=>{
+      const t=$('rst').value.trim(),d=$('rsd').value.trim(),e=$('rse').value.trim(),rr=$('rsr').value.trim();
+      if(!t||!d){sayTo('rssay','A rule needs a title and something to be done.');return;}
+      if(t!==cur.t)rsLog(rsEdit,'Title reworded',cur.t,t);
+      if(d!==cur.d)rsLog(rsEdit,'What is to be done reworded',cur.d,d);
+      if(e!==(cur.e||''))rsLog(rsEdit,'Escalation reworded',cur.e||'',e);
+      if(rr!==(cur.r||''))rsLog(rsEdit,'Resolution reworded',cur.r||'',rr);
+      S.rs.over[rsEdit]={t:t,d:d,e:e,r:rr};rsEdit=null;save();render();};
+    const rv=$('rsrevert');
+    if(rv)rv.onclick=()=>{
+      if(S.rs.over[rsEdit]){rsLog(rsEdit,'Restored to the original wording',cur.t,base.t);delete S.rs.over[rsEdit];}
+      rsEdit=null;save();render();};
+    const rt=$('rsretire');
+    if(rt)rt.onclick=()=>{
+      const why=prompt('Why is '+rsEdit+' being retired? This goes on the record.','');
+      if(why===null)return;
+      S.rs.retired[rsEdit]={on:today(),why:String(why).trim()};
+      rsLog(rsEdit,'Retired','in force',String(why).trim()||'no reason given');
+      rsEdit=null;save();render();};
+  }
+  const nw=$('rsnew');
+  if(nw)nw.onclick=()=>{
+    const t=prompt('What does the new rule cover? One line.','');
+    if(t===null||!t.trim())return;
+    const ref=nextRuleRef();
+    S.rs.add.push({ref:ref,t:t.trim(),k:t.trim().toLowerCase().split(/\s+/).filter(w=>w.length>3).slice(0,6),
+      d:'Written here on '+today()+'. Say what is to be done.',e:'Say when this leaves the tower.',r:'Say what counts as resolved.'});
+    rsLog(ref,'Written here','','in force');rsEdit=ref;save();render();};
+  const dl=$('rsdl');
+  if(dl)dl.onclick=()=>{
+    const blob=new Blob([rsExport()],{type:'application/json'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download='control-tower-ruleset-'+today()+'.json';a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),2000);};
+};
 WIRE.brief=()=>{
   const b=$('brcopy');
   if(b)b.onclick=async()=>{
@@ -1483,7 +1608,7 @@ WIRE.gaps=()=>{
       gPending=null;
     }else{
       S.gaps.open++;S.gaps.log.unshift({ok:false,ref:'GAP',t:short});
-      const ref='E-'+String(RULES.length+S.gaps.adopted.length+1).padStart(2,'0');
+      const ref=nextRuleRef();
       const trg=t.replace(/\s+/g,' ').replace(/\.$/,'');const tr=trg.length>120?trg.slice(0,117)+'…':trg;
       const body=gSafety==='y'?"the tower stops further movement and secures the evidence before any cost question is raised, informs the customer and the quality contact the same day, and records the decision and its basis.":
         gMoney==='y'?"the tower costs every compliant option, sends them to the customer with the cost of each and a decision deadline, takes only the action that is reversible under either answer in the meantime, and records what was sent and when.":
@@ -3364,7 +3489,7 @@ VIEW.pitch=()=>{
   '<section class="card" style="flex:1;min-width:250px"><div class="lab">What it does instead</div><div style="font-size:13px;line-height:1.75;margin-top:9px">Checks what was agreed before it reasons.<br>Costs the options and puts them in front of whoever pays.<br>Holds the reversible action while it waits.<br>Raises a gap and drafts the missing rule.<br>Prices the event into the next negotiation.</div></section>'+
   '<section class="card" style="flex:1;min-width:250px"><div class="lab">Why coverage rises</div><div style="font-size:13px;line-height:1.75;margin-top:9px">Every gap produces a candidate rule from a real event. Adopt it and the next occurrence is covered. A platform that only resolves exceptions never closes the thing that caused them.</div></section></div>'+
   '<section class="card"><div class="lab">From this session, not from a brochure</div>'+
-  tiles([['Rules in force',RULES.length+g.adopted.length],['Events checked',coverage().seen],['Coverage',pct===null?'–':pct+'%'],['Decisions called',S.dec.calls.length]])+
+  tiles([['Rules in force',allRules().length],['Events checked',coverage().seen],['Coverage',pct===null?'–':pct+'%'],['Decisions called',S.dec.calls.length]])+
   '<p class="note" style="margin-top:12px">These numbers come from what you have done in this page. An empty set is an empty set: the screen does not invent a demo.</p></section>'+
   '<section class="card"><div class="lab">Who is behind this</div>'+
   '<p style="font-size:15px;line-height:1.65;margin:9px 0 0;max-width:46em">Ian Chua. Nineteen years in APAC supply chain, specialising in 4PL, LLP and control tower operations, from the provider side.</p>'+
