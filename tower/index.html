@@ -3248,29 +3248,6 @@ function kpiNum(){
     priced:(S.ledger||[]).length, dndCost:dndCost, dndLate:dndLate, dndN:dnd.length
   });
 }
-const KPIS=[
- ['customer','Customer','What the shipper is accountable for. These are the ones a provider is usually blamed for and cannot control.',[
-  ['Booking given with enough notice','hours between the booking request and the cargo ready date',null,null],
-  ['Booked against own plan','volume actually booked against the volume the customer nominated','planAdher','%'],
-  ['Booking data complete first time','records that arrived carrying every required field','bkClean','%'],
-  ['Cargo out of premises on time','actual gate-out against the agreed window',null,null],
-  ['Documents right first time','checks that agreed, of those that could be checked','docClean','%']]],
- ['carrier','Carrier and forwarder','What the carrier or forwarder committed to. Measured on what they control, not on the market.',[
-  ['Booking confirmation turnaround','average hours from request to confirmation','confirmHrs','h'],
-  ['Allocation honoured','volume lifted against the space promised','allocHonoured','%'],
-  ['Equipment released on time','empty available against the agreed date',null,null],
-  ['Vessel or flight departed to schedule','actual departure against the booked departure',null,null],
-  ['Transit achieved against quoted','actual transit against the transit sold',null,null]]],
- ['service','Carrier service level','The measures a contract is actually written against. Nothing here carries a target until you set one, because a band nobody agreed is the argument this tower exists to prevent.',
-  SVC.map(s=>[s[1],s[2],s[0],s[3]])],
- ['tower','The tower','What the tower controls. Freight rate is deliberately not here, and that is the point.',[
-  ['Rule coverage','events the ruleset already covered, so nobody improvised','cov','%'],
-  ['Exceptions closed','events worked against events received','worked','%'],
-  ['Gaps raised and still open','an uncovered event that has not produced a rule yet','gapsOpen','n'],
-  ['Gaps closed into rules','candidate rules adopted, so the next occurrence is covered','gapsClosed','n'],
-  ['Cost events priced','costs booked against a cause and a party as they happened','priced','n'],
-  ['Origin detention incurred','what the clock cost before the box reached the terminal','dndCost','$']]]
-];
 /* ---- ocean service measures ----
    the measures are the industry's. the targets are whatever a particular
    contract agreed, so none are shipped: a band with nobody's signature on it
@@ -3336,6 +3313,29 @@ function svcBand(key,v){
   if(better)return v>=g?'green':(y!=null&&v>=y?'amber':'red');
   return v<=g?'green':(y!=null&&v<=y?'amber':'red');
 }
+const KPIS=[
+ ['customer','Customer','What the shipper is accountable for. These are the ones a provider is usually blamed for and cannot control.',[
+  ['Booking given with enough notice','hours between the booking request and the cargo ready date',null,null],
+  ['Booked against own plan','volume actually booked against the volume the customer nominated','planAdher','%'],
+  ['Booking data complete first time','records that arrived carrying every required field','bkClean','%'],
+  ['Cargo out of premises on time','actual gate-out against the agreed window',null,null],
+  ['Documents right first time','checks that agreed, of those that could be checked','docClean','%']]],
+ ['carrier','Carrier and forwarder','What the carrier or forwarder committed to. Measured on what they control, not on the market.',[
+  ['Booking confirmation turnaround','average hours from request to confirmation','confirmHrs','h'],
+  ['Allocation honoured','volume lifted against the space promised','allocHonoured','%'],
+  ['Equipment released on time','empty available against the agreed date',null,null],
+  ['Vessel or flight departed to schedule','actual departure against the booked departure',null,null],
+  ['Transit achieved against quoted','actual transit against the transit sold',null,null]]],
+ ['service','Carrier service level','The measures a contract is actually written against. Nothing here carries a target until you set one, because a band nobody agreed is the argument this tower exists to prevent.',
+  SVC.map(s=>[s[1],s[2],s[0],s[3]])],
+ ['tower','The tower','What the tower controls. Freight rate is deliberately not here, and that is the point.',[
+  ['Rule coverage','events the ruleset already covered, so nobody improvised','cov','%'],
+  ['Exceptions closed','events worked against events received','worked','%'],
+  ['Gaps raised and still open','an uncovered event that has not produced a rule yet','gapsOpen','n'],
+  ['Gaps closed into rules','candidate rules adopted, so the next occurrence is covered','gapsClosed','n'],
+  ['Cost events priced','costs booked against a cause and a party as they happened','priced','n'],
+  ['Origin detention incurred','what the clock cost before the box reached the terminal','dndCost','$']]]
+];
 function kpiVal(k,u,n){
   const v=n[k];
   if(v==null)return null;
