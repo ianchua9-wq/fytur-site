@@ -2378,7 +2378,7 @@ function evRun(src){
   return added;
 }
 const SCHEMAS=[
- {k:'booking',n:'Booking file',screen:'booking',go:'#booking',
+ {k:'booking',n:'Booking file',screen:'booking',go:'#booking',must:/cargo\s*ready|\bcrd\b|goods\s*ready|booking\s*(ref|no|number)/i,
   sig:[/cargo\s*ready|\bcrd\b/i,/consignee/i,/shipper|consignor/i],
   fields:BKF.map(d=>[d[0],d[1],d[3]]),run:t=>{
     const p=parseCSV(t,MAXROWS);if(!p||p.rows.length<2)return 0;
@@ -2389,10 +2389,10 @@ const SCHEMAS=[
     const before=(S.bk.list||[]).length;
     bkBuild(map,tmpl?2:3);
     return Math.max(0,(S.bk.list||[]).length-before);}},
- {k:'docs',n:'Commercial invoice and packing list',screen:'documents',go:'#docs',
+ {k:'docs',n:'Commercial invoice and packing list',screen:'documents',go:'#docs',must:/\bhs\s*code\b|\bhts\b|unit\s*price/i,
   sig:[/\bhs\s*code\b|\bhts\b/i,/unit\s*price/i,/net\s*weight/i],
   fields:DOCF.map(d=>[d[0],d[1],d[2]]),run:t=>{dcRun(t);return dcResult?dcResult.rows.length:0;}},
- {k:'alloc',n:'Allocation table',screen:'allocation',go:'#alloc',
+ {k:'alloc',n:'Allocation table',screen:'allocation',go:'#alloc',must:/allocation|\bmqc\b|committed/i,
   sig:[/allocation|\bmqc\b|committed\s*volume/i,/booked|lifted/i],
   fields:ALF.map(d=>[d[0],d[1],d[2]]),run:t=>{alRun(t);return (S.al.rows||[]).length;}},
  {k:'transit',n:'Shipments in transit',screen:'main leg',go:'#transit',
@@ -2401,10 +2401,10 @@ const SCHEMAS=[
  {k:'close',n:'Close-out list',screen:'close-out',go:'#close',
   sig:[/empty|de\s*hire/i,/gate\s*out|gated/i,/proof\s*of\s*delivery|\bpod\b/i],
   fields:CLF.map(d=>[d[0],d[1],d[2]]),run:t=>{clRun(t);return (S.cl.rows||[]).length;}},
- {k:'invoice',n:'Freight invoice',screen:'invoice',go:'#invoice',
+ {k:'invoice',n:'Freight invoice',screen:'invoice',go:'#invoice',must:/charge\s*code|invoice\s*(no|number)/i,
   sig:[/charge\s*code/i,/invoice\s*(no|number)/i,/\bamount\b/i],
   fields:INF.map(d=>[d[0],d[1],d[2]]),run:t=>{invRun(t);return (S.inv.lines||[]).length;}},
- {k:'tariff',n:'Demurrage and detention tariff',screen:'demurrage',go:'#dd',
+ {k:'tariff',n:'Demurrage and detention tariff',screen:'demurrage',go:'#dd',must:/free\s*(days|time)/i,
   sig:[/free\s*(days|time)/i,/demurrage|detention/i,/per\s*day|daily\s*rate|day\s*rate/i],
   fields:[['loc','Location or port',[/port/i,/location/i,/country/i,/terminal/i,/\bpod\b/i]],
           ['equip','Equipment',[/equipment/i,/container\s*type/i,/\bsize\b/i,/\btype\b/i]],
@@ -2428,7 +2428,7 @@ const SCHEMAS=[
     const first=rows.find(x=>x.free!=null&&x.rate!=null);
     if(first){S.cl.cfg=Object.assign({},S.cl.cfg,{detFree:first.free,detRate:first.rate});}
     save();return rows.length;}},
- {k:'rates',n:'Rate table',screen:'savings',go:'#cost',
+ {k:'rates',n:'Rate table',screen:'savings',go:'#cost',must:/\brate\b|\bprice\b|\btariff\b|20\s*'?gp|40\s*'?(gp|hc)/i,
   sig:[/\brate\b|\bprice\b/i,/volume|\bteu\b|\bfeu\b/i,/lane|origin|\bpol\b/i],
   fields:[['lane','Lane',[/\blane\b/i,/origin/i,/\bpol\b/i]],['carrier','Carrier',[/carrier/i,/forwarder/i]],
           ['rate','Rate',[/\brate\b/i,/price/i,/\busd\b/i]],['vol','Volume',[/volume/i,/\bteu\b/i,/\bfeu\b/i]]],
@@ -2444,7 +2444,8 @@ function classify(head){
     const hit=f=>head.some(x=>f.some(re=>re.test(x)));
     const matched=s.fields.filter(f=>hit(f[2]));
     const sigs=s.sig.filter(re=>head.some(x=>re.test(x))).length;
-    return {s:s,score:sigs*2+matched.length/Math.max(1,s.fields.length),sigs:sigs,
+    const ok=!s.must||head.some(x=>s.must.test(x));
+    return {s:s,score:ok?(sigs*2+matched.length/Math.max(1,s.fields.length)):0,sigs:ok?sigs:0,
             matched:matched.map(f=>f[1]),missing:s.fields.filter(f=>!hit(f[2])).map(f=>f[1])};
   }).sort((a,b)=>b.score-a.score);
 }
