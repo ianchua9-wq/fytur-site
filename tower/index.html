@@ -1127,7 +1127,7 @@ VIEW.chain=()=>{
   const band=(c)=>!c.r.length?'<span class="badge a">Blank</span>':(c.r.length===1?'<span class="badge n">Thin</span>':'<span class="badge g">Covered</span>');
   return head('From raw material to payment','Chain',
     'The ten stages of the customer\u2019s own chain, and whether anything written down governs each one. Execution screens cover the transport window only. Governance has to cover all of it.')+
-  tiles([['Stages covered',covered],['Thin or blank',thin+blank],['Rules mapped',CHAIN.reduce((a,c)=>a+c.r.length,0)+' of 16']])+
+  tiles([['Stages covered',covered],['Thin or blank',thin+blank],['Stage rules mapped',(new Set([].concat.apply([],CHAIN.map(c=>c.r)))).size+' of 13']])+
   '<section class="card"><div class="lab">Stage by stage</div>'+
   '<table style="margin-top:8px"><thead><tr><th>Stage</th><th>Who decides</th><th>The agreement that must exist</th><th>Rules</th><th></th></tr></thead><tbody>'+
   CHAIN.map(c=>'<tr><td><b>'+esc(c.s)+'</b></td><td>'+esc(c.w)+'</td><td>'+esc(c.a)+'</td>'+
