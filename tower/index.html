@@ -409,7 +409,7 @@ const DECISIONS=[
  diff:"Judgement"}
 ];
 const LS='fytur-ct-v1';
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
 if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
@@ -430,6 +430,9 @@ if(!S.cl.cfg)S.cl.cfg={demFree:5,demRate:150,detFree:5,detRate:95};
 if(!S.inv||typeof S.inv!=='object')S.inv={lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}};
 if(!Array.isArray(S.inv.lines))S.inv.lines=[];
 if(!Array.isArray(S.inv.paid))S.inv.paid=[];
+if(!S.act||typeof S.act!=='object')S.act={manual:[],meta:{}};
+if(!Array.isArray(S.act.manual))S.act.manual=[];
+if(!S.act.meta||typeof S.act.meta!=='object')S.act.meta={};
 if(!S.inv.cfg)S.inv.cfg={codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6};
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
@@ -472,6 +475,7 @@ function bookCost(ref,cause,party,amount,recoverable){
 }
 const SCREENS=[
  {k:'command',n:'Live',pill:null},
+ {k:'actions',n:'Actions',pill:null},
  {k:'kpi',n:'KPI',pill:null},
  {k:'chain',n:'Chain',pill:null},
  {k:'flow',n:'Flow',pill:null},
@@ -492,7 +496,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, flow:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, flow:0, actions:(typeof actDerived==='function'?actDerived().length+(S.act.manual||[]).filter(m=>!m.done).length:0), booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -2108,6 +2112,91 @@ function bkShowMap(){
     bkBuild(m,2);
   };
 }
+
+/* ---------- ACTION REGISTER ---------- */
+function actDerived(){
+  const a=[],add=(src,ref,what,why,sev)=>a.push({id:src+'|'+ref+'|'+what.slice(0,40),src:src,ref:ref,what:what,why:why,sev:sev});
+  (S.bk.list||[]).filter(b=>b.missing.length).forEach(b=>
+    add('Booking',b.f.ref||'\u2014','Supply the missing '+b.missing.join(' and '),'Held as a draft. A booking is a commitment and nothing was inferred','high'));
+  if(dcResult)dcResult.checks.filter(c=>c.s==='fail').forEach(c=>
+    add('Documents',dcResult.h.inv||dcResult.h.bref||'\u2014','Resolve: '+c.n,String(c.d).replace(/<[^>]*>/g,''),'high'));
+  if((S.inv.lines||[]).length)invVerify(S.inv.lines,S.inv.cfg).filter(r=>r.flags.length).forEach(r=>
+    add('Invoice',r.l.ref||r.l.inv||'\u2014','Dispute '+r.l.code+' on '+(r.l.inv||'the invoice'),r.flags.map(f=>f[0]).join('; '),'high'));
+  (S.cl.rows||[]).filter(s=>!clState(s).closed).forEach(s=>
+    add('Close-out',s.ref,'Close: '+clState(s).missing.join(', '),'Detention runs until the empty is back','med'));
+  (S.tr.rows||[]).filter(s=>trState(s).k==='miss').forEach(s=>
+    add('Main leg',s.ref,'Put re-route options to the customer',trState(s).t+' against the required date','high'));
+  (S.sp.reqs||[]).filter(r=>r.awarded==null).forEach(r=>
+    add('Spot quote',r.lane,'Award or close the spot request',r.q.length?r.q.length+' quote(s) in':'no quotes in yet','med'));
+  (S.dd||[]).filter(r=>r.days>0).forEach(r=>
+    add('Demurrage',r.ref,'Act on free time exceeded',r.days+' chargeable day(s) at '+money(r.rate),'high'));
+  if(S.gaps.open)add('Gaps','\u2014','Draft or reject '+S.gaps.open+' open gap'+(S.gaps.open===1?'':'s'),'An event no rule covered. Nothing was improvised','med');
+  const cal=Math.max(0,DECISIONS.length-S.dec.i);
+  if(cal)add('Calibration','\u2014','Grade '+cal+' remaining case'+(cal===1?'':'s'),'Tests whether the ruleset matches your judgement','low');
+  const agreed=S.kpi.agreed||{};
+  const allK=KPIS.reduce((x,g)=>x.concat(g[3].map(r=>g[0]+'|'+r[0])),[]);
+  const noBasis=allK.filter(k=>!agreed[k]).length;
+  if(noBasis)add('KPI','\u2014','Agree the basis for '+noBasis+' measure'+(noBasis===1?'':'s'),'A measure with no agreed basis is two numbers waiting for a meeting','med');
+  CHAIN.filter(c=>!c.r.length).forEach(c=>
+    add('Chain',c.s,'Write a rule for '+c.s.toLowerCase(),c.q,'low'));
+  return a;
+}
+const SEV={high:['a','Now'],med:['n','Soon'],low:['n','When it suits']};
+VIEW.actions=()=>{
+  const d=actDerived(),man=(S.act.manual||[]).filter(m=>!m.done),done=(S.act.manual||[]).filter(m=>m.done);
+  const meta=S.act.meta||{};
+  const over=d.concat(man).filter(x=>{const t=x.id?meta[x.id]:x;return t&&t.due&&dayDiff(today(),t.due)>0;}).length;
+  const owned=d.filter(x=>meta[x.id]&&meta[x.id].owner).length+man.filter(m=>m.owner).length;
+  const row=(x,isMan,i)=>{
+    const t=isMan?x:(meta[x.id]||{});
+    const late=t.due&&dayDiff(today(),t.due)>0;
+    const s=SEV[x.sev||'med'];
+    return '<tr><td><b>'+esc(x.what)+'</b><div class="say">'+esc(x.why||'')+'</div></td>'+
+    '<td><span class="badge b">'+esc(x.src||'Added by hand')+'</span></td><td class="say">'+esc(x.ref||'\u2014')+'</td>'+
+    '<td><span class="badge '+s[0]+'">'+s[1]+'</span></td>'+
+    '<td><input data-own="'+esc(isMan?'m'+i:x.id)+'" value="'+esc(t.owner||'')+'" placeholder="Owner" style="min-width:120px"></td>'+
+    '<td><input data-due="'+esc(isMan?'m'+i:x.id)+'" type="date" value="'+esc(t.due||'')+'" style="min-width:150px">'+(late?'<div class="say" style="color:var(--amber)">overdue</div>':'')+'</td>'+
+    '<td>'+(isMan?'<button class="btn sec" data-mdone="'+i+'">Done</button>':'<span class="say">clears itself</span>')+'</td></tr>';
+  };
+  return head('Everything open, in one place','Actions',
+    'Items the tower found, and items you added. A found item cannot be ticked off \u2014 it disappears when the thing that caused it is actually fixed.')+
+  tiles([['Open',d.length+man.length],['With an owner',owned],['Overdue',over]])+
+  '<section class="card"><div class="lab">Add an action of your own</div>'+
+  '<div class="row3" style="margin-top:9px"><input id="acw" style="flex:2;min-width:260px" placeholder="What needs doing">'+
+  '<input id="aco" style="flex:1;min-width:140px" placeholder="Owner">'+
+  '<label class="say" style="flex:1;min-width:150px">Due<input id="acd" type="date"></label></div>'+
+  '<div class="btnrow"><button class="btn" id="acadd">Add</button><span class="err" id="acsay"></span></div></section>'+
+  ((d.length+man.length)?'<section class="card"><div class="lab">Open</div>'+
+   '<table style="margin-top:8px"><thead><tr><th>Action</th><th>Where from</th><th>Reference</th><th>When</th><th>Owner</th><th>Due</th><th></th></tr></thead><tbody>'+
+   man.map((m,i)=>row(m,true,(S.act.manual||[]).indexOf(m))).join('')+d.map(x=>row(x,false)).join('')+
+   '</tbody></table>'+
+   '<p class="note" style="margin-top:12px">A found item has no Done button on purpose. Return the empty and the close-out line goes; pay or recover the disputed charge and the invoice line goes. An action register whose items can be ticked off without changing anything is a list of good intentions.</p></section>'
+   :'<div class="empty">Nothing open. Either the day is genuinely clear, or nothing has been loaded yet.</div>')+
+  (done.length?'<section class="card"><div class="lab">Closed by hand</div><table style="margin-top:8px"><thead><tr><th>Action</th><th>Owner</th><th>Closed</th><th></th></tr></thead><tbody>'+
+   done.map((m,i)=>'<tr><td>'+esc(m.what)+'</td><td class="say">'+esc(m.owner||'\u2014')+'</td><td class="say">'+esc(m.closed||'')+'</td>'+
+   '<td><button class="btn sec" data-mdel3="'+(S.act.manual||[]).indexOf(m)+'">Remove</button></td></tr>').join('')+'</tbody></table></section>':'');
+};
+WIRE.actions=()=>{
+  $('acadd').onclick=()=>{
+    const w=$('acw').value.trim();
+    if(!w){$('acsay').textContent='Say what needs doing first.';return;}
+    S.act.manual.unshift({what:w,owner:$('aco').value.trim(),due:$('acd').value,why:'',src:'',ref:'',sev:'med',done:false});
+    save();render();};
+  document.querySelectorAll('[data-own]').forEach(el=>el.onchange=()=>{
+    const k=el.dataset.own;
+    if(k.charAt(0)==='m'&&/^m\d+$/.test(k)){S.act.manual[+k.slice(1)].owner=el.value.trim();}
+    else {S.act.meta[k]=S.act.meta[k]||{};S.act.meta[k].owner=el.value.trim();}
+    save();});
+  document.querySelectorAll('[data-due]').forEach(el=>el.onchange=()=>{
+    const k=el.dataset.due;
+    if(k.charAt(0)==='m'&&/^m\d+$/.test(k)){S.act.manual[+k.slice(1)].due=el.value;}
+    else {S.act.meta[k]=S.act.meta[k]||{};S.act.meta[k].due=el.value;}
+    save();render();});
+  document.querySelectorAll('[data-mdone]').forEach(b=>b.onclick=()=>{
+    const m=S.act.manual[+b.dataset.mdone];if(!m)return;m.done=true;m.closed=today();save();render();});
+  document.querySelectorAll('[data-mdel3]').forEach(b=>b.onclick=()=>{
+    S.act.manual.splice(+b.dataset.mdel3,1);save();render();});
+};
 
 /* ---------- FLOW ---------- */
 const STAGES=[
