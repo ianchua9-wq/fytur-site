@@ -406,7 +406,7 @@ const DECISIONS=[
  diff:"Judgement"}
 ];
 const LS='fytur-ct-v1';
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}}};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
 if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
@@ -424,6 +424,10 @@ if(!Array.isArray(S.tr.opts))S.tr.opts=[];
 if(!S.cl||typeof S.cl!=='object')S.cl={rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}};
 if(!Array.isArray(S.cl.rows))S.cl.rows=[];
 if(!S.cl.cfg)S.cl.cfg={demFree:5,demRate:150,detFree:5,detRate:95};
+if(!S.inv||typeof S.inv!=='object')S.inv={lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}};
+if(!Array.isArray(S.inv.lines))S.inv.lines=[];
+if(!Array.isArray(S.inv.paid))S.inv.paid=[];
+if(!S.inv.cfg)S.inv.cfg={codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6};
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -473,6 +477,7 @@ const SCREENS=[
  {k:'spot',n:'Spot quote',pill:null},
  {k:'transit',n:'Main leg',pill:null},
  {k:'close',n:'Close-out',pill:null},
+ {k:'invoice',n:'Invoice',pill:null},
  {k:'queue',n:'Events',pill:null},
  {k:'decisions',n:'Decisions',pill:null},
  {k:'gaps',n:'Gaps',pill:null},
@@ -484,7 +489,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:(S.queue.length?Math.max(0,DECISIONS.length-S.dec.i):0), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:(S.queue.length?Math.max(0,DECISIONS.length-S.dec.i):0), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -1123,6 +1128,151 @@ VIEW.command=()=>{
 };
 
 /* ---------- THE CASE ---------- */
+
+/* ---------- FREIGHT AUDIT AND PAY ---------- */
+const INF=[
+ ['inv','Invoice number',[/invoice\s*(no|number|#)/i,/\binv\b/i]],
+ ['ref','Shipment reference',[/shipment/i,/\bref(erence)?\b/i,/container/i,/\bawb\b/i]],
+ ['lane','Lane',[/\blane\b/i,/route/i,/trade/i]],
+ ['code','Charge code',[/charge\s*code/i,/\bcode\b/i,/\bchg\b/i]],
+ ['desc','Description',[/description/i,/charge\s*name/i,/narrative/i]],
+ ['qty','Quantity',[/\bqty\b/i,/quantity/i,/units?/i,/\bdays\b/i]],
+ ['amt','Amount',[/amount/i,/\bvalue\b/i,/\btotal\b/i,/charge\s*amount/i]],
+ ['ccy','Currency',[/currency/i,/\bccy\b/i]]
+];
+function invVerify(lines,cfg){
+  const codes=cfg.codes.map(c=>c.toUpperCase());
+  const seen={},out=[];
+  lines.forEach(l=>{
+    const flags=[];
+    const code=String(l.code||'').toUpperCase().trim();
+    if(!code)flags.push(['no charge code','a line with no code cannot be checked against a tariff']);
+    else if(codes.indexOf(code)<0)flags.push(['code not on the tariff',code+' is not in the agreed list']);
+    const k=(l.ref||'')+'|'+code;
+    if(seen[k])flags.push(['billed twice','the same code already appears on '+esc(seen[k])+' for this shipment']);
+    else seen[k]=l.inv||'this invoice';
+    // base freight against the contracted rate on that lane
+    if(/^(ofr|afr|base|frt|ocean|air)/i.test(code)&&l.lane){
+      const al=(S.al.rows||[]).filter(r=>norm(r.lane).trim()===norm(l.lane).trim()&&r.rate!=null);
+      if(al.length){
+        const best=al.reduce((a,b)=>b.rate<a.rate?b:a,al[0]);
+        if(l.amt!=null&&Math.abs(l.amt-best.rate)>1)
+          flags.push(['off the contracted rate','billed '+money(l.amt)+' against '+money(best.rate)+' contracted with '+esc(best.carrier)]);
+      } else flags.push(['no contracted rate on file','nothing on the Allocation screen covers '+esc(l.lane)]);
+    }
+    // detention and demurrage against the measured clock
+    if(/^(det|dem|dd)/i.test(code)&&l.ref){
+      const s=(S.cl.rows||[]).find(x=>norm(x.ref).trim()===norm(l.ref).trim());
+      if(!s)flags.push(['no clock recorded','nothing on the Close-out screen tracks '+esc(l.ref)]);
+      else {
+        const c=clClocks(s,S.cl.cfg);
+        const measured=/^dem/i.test(code)?c.dem:c.det;
+        if(l.qty!=null&&l.qty>measured)
+          flags.push(['more days than the clock ran','billed '+l.qty+' days against '+measured+' measured']);
+      }
+    }
+    out.push({l:l,flags:flags});
+  });
+  return out;
+}
+function invTotals(res){
+  let pass=0,disp=0;
+  res.forEach(r=>{const a=r.l.amt||0;if(r.flags.length)disp+=a;else pass+=a;});
+  return {pass:pass,disp:disp,total:pass+disp};
+}
+function invSample(){
+ return 'Invoice No,Shipment,Lane,Charge Code,Description,Qty,Amount,Currency\n'+
+ 'FI-5512,SG-OC-44990,SIN-RTM,OFR,Ocean freight,1,1850,USD\n'+
+ 'FI-5512,SG-OC-44990,SIN-RTM,THC,Terminal handling origin,1,210,USD\n'+
+ 'FI-5512,SG-OC-44990,SIN-RTM,DOC,Documentation,1,65,USD\n'+
+ 'FI-5512,SG-OC-44990,SIN-RTM,THC,Terminal handling origin,1,210,USD\n'+
+ 'FI-5513,PKG-RTM-TEST,PKG-RTM,OFR,Ocean freight,1,2140,USD\n'+
+ 'FI-5513,PKG-RTM-TEST,PKG-RTM,XRS,Peak season surcharge,1,300,USD\n';
+}
+VIEW.invoice=()=>{
+  const cfg=S.inv.cfg,lines=S.inv.lines||[],res=lines.length?invVerify(lines,cfg):[];
+  const t=invTotals(res),flagged=res.filter(r=>r.flags.length).length;
+  const pool=S.inv.paid||[];
+  const outst=pool.filter(p=>!p.back);
+  const float=outst.reduce((a,p)=>a+p.amt,0);
+  const fee=pool.reduce((a,p)=>a+p.amt*cfg.fee/100,0);
+  const carry=outst.reduce((a,p)=>{const d=Math.max(0,dayDiff(today(),p.on)||0);return a+p.amt*(cfg.coc/100)*(d/365);},0);
+  return head('Billed accurately, then paid','Invoice',
+    'A freight invoice checked against the contracted rate, the agreed tariff and the clocks this tower already measured. Payment only follows the audit, never the other way round.')+
+  tiles([['Lines flagged',flagged+' of '+res.length],['In dispute',money(t.disp)],['Float outstanding',money(float)]])+
+  '<section class="card"><div class="lab">Settings</div>'+
+  '<div class="row3" style="margin-top:9px">'+
+  '<label class="say" style="flex:2;min-width:260px">Agreed charge codes<input id="invc" value="'+esc(cfg.codes.join(', '))+'"></label>'+
+  '<label class="say" style="flex:1;min-width:150px">Admin fee %<input id="invf" value="'+cfg.fee+'" inputmode="decimal"></label>'+
+  '<label class="say" style="flex:1;min-width:170px">Cost of capital %<input id="invk" value="'+cfg.coc+'" inputmode="decimal"></label></div>'+
+  '<div class="btnrow"><button class="btn sec" id="invsave">Apply</button></div></section>'+
+  '<section class="card"><div class="lab">Paste or upload the invoice</div>'+
+  '<textarea id="invin" placeholder="Invoice No,Shipment,Lane,Charge Code,Description,Qty,Amount,Currency"></textarea>'+
+  '<div class="chips"><button class="chip" id="invsample">Load a sample invoice</button></div>'+
+  '<div class="btnrow"><button class="btn" id="invrun">Audit it</button><button class="btn sec" id="invclear">Clear</button><span class="err" id="invsay"></span></div></section>'+
+  (!res.length?'<div class="empty">Nothing audited yet. Paste an invoice above, or '+'<button class="btn" id="invsample2" style="margin-top:12px;display:block">Load a sample invoice</button>'+
+    '<div class="note" style="margin-top:9px">Six invented lines across two invoices. Load the Allocation and Close-out samples first and the cross-checks have something to compare.</div></div>'
+   :'<section class="card"><div class="lab">Line by line</div>'+
+    '<table style="margin-top:8px"><thead><tr><th>Invoice</th><th>Shipment</th><th>Code</th><th>Description</th><th class="num">Amount</th><th>Finding</th></tr></thead><tbody>'+
+    res.map(r=>'<tr><td>'+esc(r.l.inv)+'</td><td>'+esc(r.l.ref)+'</td><td><span class="badge '+(r.flags.length?'a':'b')+'">'+esc(r.l.code)+'</span></td>'+
+      '<td class="say">'+esc(r.l.desc)+'</td><td class="num">'+(r.l.amt==null?'\u2014':money(r.l.amt))+'</td>'+
+      '<td>'+(r.flags.length?r.flags.map(f=>'<div><span class="badge a">'+esc(f[0])+'</span> <span class="say">'+f[1]+'</span></div>').join(''):'<span class="badge g">Agrees</span>')+'</td></tr>').join('')+
+    '</tbody></table>'+
+    '<div class="row3" style="margin-top:12px"><div class="tile"><div class="lab">Passed audit</div><div class="n">'+money(t.pass)+'</div></div>'+
+    '<div class="tile"><div class="lab">In dispute</div><div class="n">'+money(t.disp)+'</div></div>'+
+    '<div class="tile"><div class="lab">Invoiced</div><div class="n">'+money(t.total)+'</div></div></div>'+
+    (t.pass>0?'<div class="btnrow"><button class="btn" id="invpay">Pay the '+money(t.pass)+' that passed</button><span class="say">A disputed line is never paid. It is raised and recovered, not settled quietly.</span></div>':'')+
+    '</section>')+
+  (pool.length?'<section class="card"><div class="lab">Money out on the customer\u2019s behalf</div>'+
+    '<table style="margin-top:8px"><thead><tr><th>Paid</th><th class="num">Amount</th><th class="num">Days out</th><th class="num">Admin fee</th><th class="num">Carrying cost</th><th>Recovered</th><th></th></tr></thead><tbody>'+
+    pool.map((p,i)=>{
+      const d=p.back?(dayDiff(p.back,p.on)||0):Math.max(0,dayDiff(today(),p.on)||0);
+      const f=p.amt*cfg.fee/100,c=p.amt*(cfg.coc/100)*(d/365);
+      return '<tr><td>'+esc(p.on)+'</td><td class="num">'+money(p.amt)+'</td><td class="num">'+d+'</td>'+
+      '<td class="num">'+money(f)+'</td><td class="num">'+money(c)+'</td>'+
+      '<td>'+(p.back?'<span class="badge g">'+esc(p.back)+'</span>':'<span class="badge a">still out</span>')+'</td>'+
+      '<td>'+(p.back?'':'<button class="btn sec" data-rec="'+i+'">Mark recovered</button>')+'</td></tr>';}).join('')+
+    '</tbody></table>'+
+    '<div class="row3" style="margin-top:12px"><div class="tile"><div class="lab">Admin fee earned</div><div class="n">'+money(fee)+'</div></div>'+
+    '<div class="tile"><div class="lab">Cost of carrying it</div><div class="n">'+money(carry)+'</div></div>'+
+    '<div class="tile"><div class="lab">Net</div><div class="n" style="color:'+(fee-carry>=0?'var(--green)':'var(--amber)')+'">'+money(fee-carry)+'</div></div></div>'+
+    '<p class="note" style="margin-top:12px">Paying on the customer\u2019s behalf is a working capital product wearing a logistics coat. The fee is quoted as a percentage of spend and the cost is a function of days outstanding, so the margin is decided by recovery speed and not by the rate card. At '+cfg.fee+'% against '+cfg.coc+'% cost of capital, the fee is eaten at roughly '+Math.round(cfg.fee/ (cfg.coc/365) )+' days outstanding. Past that the 4PL is lending money at a loss and calling it admin.</p></section>':'')+
+  '<section class="card"><div class="lab">The order that matters</div>'+
+  '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">Audit gates payment. A 4PL that pays first and audits afterwards has turned itself into the counterparty for every billing error on the account, and recovery against a carrier after settlement is slow where it is possible at all. Pay the lines that passed, raise the rest, and keep the two numbers separate on the face of the invoice.</p>'+
+  '<p class="note" style="margin-top:12px">None of the sixteen rules covers a disputed invoice: not who raises it, not who may hold payment, and not how long a hold may run. That is the payment stage on the Chain screen, still blank, and it is the one that decides whether this product makes money.</p></section>';
+};
+WIRE.invoice=()=>{
+  const setS=id=>{const b=$(id);if(b)b.onclick=()=>{$('invin').value=invSample();invRun();};};
+  setS('invsample');setS('invsample2');
+  $('invclear').onclick=()=>{S.inv.lines=[];save();render();};
+  $('invrun').onclick=invRun;
+  $('invsave').onclick=()=>{
+    S.inv.cfg={codes:$('invc').value.split(/[,;]/).map(x=>x.trim()).filter(Boolean),
+      fee:parseFloat($('invf').value)||0,coc:parseFloat($('invk').value)||0};
+    save();render();};
+  const p=$('invpay');
+  if(p)p.onclick=()=>{
+    const t=invTotals(invVerify(S.inv.lines,S.inv.cfg));
+    if(t.pass<=0)return;
+    S.inv.paid.unshift({on:today(),amt:t.pass,back:''});
+    bookCost('Freight settlement','Paid on the customer\u2019s behalf, audited lines only','Carrier',t.pass,true);
+    save();render();};
+  document.querySelectorAll('[data-rec]').forEach(b=>b.onclick=()=>{
+    const p2=S.inv.paid[+b.dataset.rec];if(!p2)return;p2.back=today();save();render();});
+};
+function invRun(){
+  const txt=$('invin').value.trim();$('invsay').textContent='';
+  if(txt.length<12){$('invsay').textContent='Paste an invoice first, or load the sample.';return;}
+  const p=parseCSV(txt,400);
+  if(!p||p.rows.length<2){$('invsay').textContent='That does not read as a table. A header row and at least one line are needed.';return;}
+  const head=p.rows[0].map(x=>String(x||'').trim()),map={};
+  INF.forEach(d=>{map[d[0]]=guessCol(head,d[2]);});
+  const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
+  const lines=p.rows.slice(1).map(r=>({inv:g(r,'inv'),ref:g(r,'ref'),lane:g(r,'lane'),code:g(r,'code'),
+    desc:g(r,'desc'),qty:num(g(r,'qty')),amt:num(g(r,'amt')),ccy:g(r,'ccy')})).filter(r=>r.code||r.amt!=null);
+  if(!lines.length){$('invsay').textContent='No invoice lines read from that file.';return;}
+  S.inv.lines=lines;save();render();
+}
 
 /* ---------- CLOSE-OUT ---------- */
 const CLF=[
