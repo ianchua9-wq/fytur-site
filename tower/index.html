@@ -3354,6 +3354,111 @@ function matLevel(i){
   if(i===4)return (S.inv.lines||[]).length?((S.ledger||[]).length?4:3):((S.ledger||[]).length?2:1);
   return 1;
 }
+/* ---------- THE PACK FOR THE ROOM ---------- */
+function packText(){
+  const L=[],n=kpiNum(),cov=coverage(),snaps=S.rev.snaps||[],last=snaps[0]||null;
+  const agreed=S.kpi.agreed||{};
+  const lv=MATURITY.map((x,i)=>matLevel(i)),avg=lv.reduce((a,b)=>a+b,0)/lv.length;
+  const blank=CHAIN.filter(c=>!c.r.length).length;
+  const clExp=(S.cl.rows||[]).reduce((a,s)=>{const k=clClocks(s,S.cl.cfg);return a+k.demCost+k.detCost;},0);
+  const ddExp=(S.dd||[]).reduce((a,r)=>a+r.exp,0);
+  const invRes=(S.inv.lines||[]).length?invVerify(S.inv.lines,S.inv.cfg):[];
+  const invDisp=invRes.length?invTotals(invRes).disp:0;
+  const acts=actDerived().concat((S.act.manual||[]).filter(m=>!m.done).map(m=>({src:'Added by hand',ref:m.ref||'',what:m.what,why:m.why||'',sev:m.sev||'med'})));
+
+  L.push('SUPPLY CHAIN REVIEW PACK');
+  L.push(wsName()+'  \u00b7  '+wallDate());
+  if(last)L.push('Compared against the period closed on '+last.on+(last.label?' ('+last.label+')':''));
+  else L.push('No period has been closed before this one, so nothing is compared.');
+  L.push('');L.push('='.repeat(72));L.push('');
+
+  L.push('1. WHERE THE SUPPLY CHAIN STANDS');
+  L.push('');
+  L.push('  Chain stages with a written rule     '+(CHAIN.length-blank)+' of '+CHAIN.length);
+  L.push('  Exception coverage                   '+(cov.pct==null?'not measured':cov.pct+'% of '+cov.seen.toLocaleString('en-US')+' events checked'));
+  L.push('  Rules in force                       '+allRules().length);
+  L.push('  Open items carrying an owner         '+acts.length);
+  L.push('  Demurrage and detention at risk      '+money(ddExp+clExp));
+  if(invDisp)L.push('  Freight invoice value held           '+money(invDisp));
+  L.push('');
+
+  L.push('2. THE THREE SCORECARDS');
+  L.push('   They are three conversations, not one. The customer card is what the');
+  L.push('   shipper controls. The carrier card is a supplier discussion. The tower');
+  L.push('   card is the only one this provider should be judged on.');
+  KPIS.forEach(g=>{
+    L.push('');L.push('   '+g[1].toUpperCase());
+    g[3].forEach(r=>{
+      const key=r[2],val=key?n[key]:null;
+      const basis=agreed[g[0]+'|'+r[0]]?'basis agreed':'BASIS NOT AGREED';
+      const shown=val==null?'no source loaded':fmtN(val)+(r[3]||'');
+      let mv='';
+      if(last&&last.k&&key&&val!=null&&last.k[key]!=null){
+        const d=revDelta(key,val,last.k[key]);
+        if(d&&d.d!==0)mv='   '+(d.good===false?'WORSE by ':d.good===true?'better by ':'moved by ')+fmtN(Math.abs(d.d))+(r[3]||'');
+      }
+      L.push('     '+r[0]);
+      L.push('       '+shown+'   ['+basis+']'+mv);
+    });
+  });
+  L.push('');
+  const notAgreed=KPIS.reduce((a,g)=>a+g[3].filter(r=>!agreed[g[0]+'|'+r[0]]).length,0);
+  if(notAgreed)L.push('   '+notAgreed+' measures have no agreed basis. A figure whose basis is not agreed');
+  L.push('   is an argument waiting to happen, so it is marked rather than quietly shown.');
+  L.push('');
+
+  L.push('3. WHAT NEEDS A DECISION, AND WHO HAS IT');
+  L.push('');
+  if(!acts.length)L.push('   Nothing is open.');
+  acts.slice(0,25).forEach(a=>{
+    L.push('   ['+(a.sev==='high'?'NOW':'SOON')+'] '+a.src+(a.ref?' \u00b7 '+a.ref:''));
+    L.push('       '+a.what);
+    if(a.why)L.push('       '+a.why);
+  });
+  if(acts.length>25)L.push('   and '+(acts.length-25).toLocaleString('en-US')+' more on the Actions screen.');
+  L.push('');
+
+  L.push('4. MATURITY, AND WHAT MOVES IT');
+  L.push('');
+  L.push('   Overall  '+avg.toFixed(1)+' of 5');
+  MATURITY.forEach((m,i)=>{
+    const l=lv[i];
+    L.push('     '+m[0]+'  \u2014  level '+l+' of 5');
+    L.push('       now:  '+m[l]);
+    if(l<5)L.push('       next: '+m[l+1]);
+  });
+  L.push('');
+  L.push('   The Gartner Supply Chain Top 25 composite is one quarter peer opinion,');
+  L.push('   one quarter Gartner expert opinion, and the rest financial and');
+  L.push('   environmental measures. Nothing in this tower moves the opinion halves.');
+  L.push('   What it can move is the evidence the opinion is formed on, and the');
+  L.push('   inventory and asset measures that follow from a chain that holds.');
+  L.push('');
+
+  L.push('5. WHAT THIS PACK CANNOT SEE');
+  L.push('');
+  const blind=[];
+  if(!S.queue.length)blind.push('no events have been loaded');
+  if(!(S.tr.rows||[]).length)blind.push('no main leg data, so nothing is being watched in transit');
+  if(!(S.cl.rows||[]).length)blind.push('no close-out data, so no detention clock is running');
+  if(!(S.inv.lines||[]).length)blind.push('no freight invoices, so nothing has been audited');
+  if(!(S.al.rows||[]).length)blind.push('no allocation data, so adherence is not measured');
+  if(!snaps.length)blind.push('no period has been closed, so no comparison is possible');
+  if(cov.stale)blind.push(cov.stale+' events were matched by a rule since retired');
+  if(blind.length)blind.forEach(b=>L.push('   \u2022 '+b));
+  else L.push('   \u2022 Every screen has a source loaded. The figures are still only as good');
+  if(!blind.length)L.push('     as the files behind them.');
+  L.push('');
+  L.push('Produced by the control tower from the files loaded into it on '+today()+'.');
+  L.push('Nothing in this pack is estimated. Measures without a source are named as such.');
+  return L.join('\n');
+}
+function packDownload(){
+  const blob=new Blob([packText()],{type:'text/plain'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='supply-chain-review-pack-'+slugify(wsName())+'-'+today()+'.txt';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
 VIEW.board=()=>{
   const n=kpiNum(),cov=coverage(),m=flowRefs(),refs=Object.keys(m);
   const open=actDerived().length+(S.act.manual||[]).filter(x=>!x.done).length;
@@ -3364,7 +3469,8 @@ VIEW.board=()=>{
   const avg=lv.reduce((a,b)=>a+b,0)/lv.length;
   const bar=(label,val,max,col)=>mbar(label,val,max,col);
   return head('The one page for the room','Board',
-    'What the supply chain looks like, what it is costing, and where it sits against a top-quartile operation. Every figure is computed from what this tower holds.')+
+    'What the supply chain looks like, what it is costing, and where it sits against a top-quartile operation. Every figure is computed from what this tower holds.',
+    '<div class="chips" style="align-self:flex-start"><button class="chip" id="packdl">Download the review pack</button></div>')+
   tiles([['Chain stages governed',(CHAIN.length-blank)+' of '+CHAIN.length],['Exception coverage',cov.pct==null?'\u2013':cov.pct+'%'],['Maturity',avg.toFixed(1)+' of 5']])+
   '<section class="card"><div class="lab">Where the maturity sits</div>'+
   '<table style="margin-top:8px"><thead><tr><th>Capability</th><th class="num">Level</th><th>Where it is now</th><th>What the next level looks like</th></tr></thead><tbody>'+
@@ -3436,7 +3542,8 @@ VIEW.review=()=>{
   const arrow=dl=>dl.d>0?'\u25b2':'\u25bc';
   const col=dl=>dl.good===true?'var(--green)':dl.good===false?'var(--amber)':'var(--mute)';
   return head('What moved, and who owns it','Review',
-    'A period review runs on direction, not on a number. Close a period and every measure is held against where it stood, by the party accountable for it.')+
+    'A period review runs on direction, not on a number. Close a period and every measure is held against where it stood, by the party accountable for it.',
+    '<div class="chips" style="align-self:flex-start"><button class="chip" id="revpack">Download the review pack</button></div>')+
   tiles([['Improved',last?better:'\u2013'],['Worse',last?worse:'\u2013'],['Actions open',open]])+
   '<section class="card"><div class="lab">The period</div>'+
   (last?'<p class="say" style="margin-top:8px">Measured against the position closed on <b>'+esc(last.on)+'</b>'+(last.label?' \u2014 '+esc(last.label):'')+'. '+open+' action'+(open===1?'':'s')+' open now, against '+last.open+' then.</p>'
@@ -3466,7 +3573,13 @@ VIEW.review=()=>{
   '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">Three cards, three conversations, and they are not the same conversation. The customer card is what the shipper controls and is usually the uncomfortable one, so it goes first while there is still goodwill in the room. The carrier card is a supplier discussion with numbers attached. The tower card is the only one the provider should be judged on, and it deliberately carries no freight rate.</p>'+
   '<p class="note" style="margin-top:12px">Anything that moved and nobody owns is not a finding, it is an argument waiting to happen. Give it an owner on the Actions screen before the meeting ends, not after.</p></section>';
 };
+WIRE.board=()=>{
+  const b=$('packdl');
+  if(b)b.onclick=packDownload;
+};
 WIRE.review=()=>{
+  const rp=$('revpack');
+  if(rp)rp.onclick=packDownload;
   $('revclose').onclick=()=>{
     const s=revSnap();s.label=$('revlab').value.trim();
     S.rev.snaps.unshift(s);S.rev.snaps=S.rev.snaps.slice(0,12);save();render();};
