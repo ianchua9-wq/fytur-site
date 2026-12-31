@@ -1163,7 +1163,7 @@ function dcVerify(map){
   if(rows.some(r=>r.net!=null&&r.gross!=null)){
     const bad=rows.filter(r=>{const n=num(r.net),g=num(r.gross);return n!=null&&g!=null&&n>g;});
     add('Net against gross','net weight must not exceed gross weight',bad.length?'fail':'pass',
-      bad.length?bad.length+' line'+(bad.length===1?'':'s')+' carry a net weight above the gross':'every line is consistent');
+      bad.length?bad.length+(bad.length===1?' line carries':' lines carry')+' a net weight above the gross':'every line is consistent');
   } else add('Net against gross','net weight must not exceed gross weight',NA,'net or gross weight is not in this file');
 
   // 4 HS code shape
@@ -1190,15 +1190,15 @@ function dcVerify(map){
     add('Booking on file','the invoice against its booking record','fail','booking '+esc(h.bref)+' is not in the tower. Read it on the Booking screen first.');
   } else {
     add('Booking on file','the invoice against its booking record','pass','matched to booking '+esc(h.bref));
-    const pair=(name,docv,bkv,label)=>{
+    const pair=(name,label,docv,bkv)=>{
       if(!docv||!bkv){add(name,label,NA,'one side does not carry this field');return;}
-      add(name,label,same(docv,bkv)?'pass':'fail',same(docv,bkv)?esc(docv):'invoice says '+esc(docv)+', the booking says '+esc(bkv));
+      add(name,label,same(docv,bkv)?'pass':'fail',same(docv,bkv)?esc(docv)+' on both':'invoice says '+esc(docv)+', the booking says '+esc(bkv));
     };
-    pair('Shipper','the invoice shipper against the booked shipper',h.shipper,bk.f.shipper,'shipper on both');
-    pair('Consignee','the invoice consignee against the booked consignee',h.consignee,bk.f.consignee,'consignee on both');
-    pair('Origin','the invoice origin against the booked origin',h.origin,bk.f.origin,'origin on both');
-    pair('Destination','the invoice destination against the booked destination',h.destination,bk.f.destination,'destination on both');
-    pair('Incoterm agrees','the invoice incoterm against the booked incoterm',h.incoterm,bk.f.incoterm,'incoterm on both');
+    pair('Shipper','the invoice shipper against the booked shipper',h.shipper,bk.f.shipper);
+    pair('Consignee','the invoice consignee against the booked consignee',h.consignee,bk.f.consignee);
+    pair('Origin','the invoice origin against the booked origin',h.origin,bk.f.origin);
+    pair('Destination','the invoice destination against the booked destination',h.destination,bk.f.destination);
+    pair('Incoterm agrees','the invoice incoterm against the booked incoterm',h.incoterm,bk.f.incoterm);
     const dg=rows.reduce((a,r)=>a+(num(r.gross)||0),0),bg=num(bk.f.weight);
     if(dg&&bg!=null&&bg>0){
       const diff=Math.abs(dg-bg)/bg;
