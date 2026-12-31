@@ -406,9 +406,12 @@ const DECISIONS=[
  diff:"Judgement"}
 ];
 const LS='fytur-ct-v1';
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[]};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
+if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
+if(!Array.isArray(S.bk.list))S.bk.list=[];
+if(!S.bk.tmpl||typeof S.bk.tmpl!=='object')S.bk.tmpl={};
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -451,6 +454,7 @@ function bookCost(ref,cause,party,amount,recoverable){
 const SCREENS=[
  {k:'command',n:'Live',pill:null},
  {k:'chain',n:'Chain',pill:null},
+ {k:'booking',n:'Booking',pill:null},
  {k:'queue',n:'Events',pill:null},
  {k:'decisions',n:'Decisions',pill:null},
  {k:'gaps',n:'Gaps',pill:null},
@@ -462,7 +466,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:(S.queue.length?Math.max(0,DECISIONS.length-S.dec.i):0), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:(S.queue.length?Math.max(0,DECISIONS.length-S.dec.i):0), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0)};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -1101,6 +1105,147 @@ VIEW.command=()=>{
 };
 
 /* ---------- THE CASE ---------- */
+
+/* ---------- BOOKING INTAKE ---------- */
+const BKF=[
+ ['ref','Booking reference',1,[/booking\s*(ref|no|number)/i,/\bref(erence)?\b/i,/shipment\s*(id|no)/i]],
+ ['shipper','Shipper',1,[/shipper/i,/consignor/i,/supplier/i,/vendor/i]],
+ ['consignee','Consignee',1,[/consignee/i,/ship\s*to/i,/receiver/i]],
+ ['origin','Origin',1,[/origin/i,/port\s*of\s*loading/i,/\bpol\b/i,/from\s*(port|location)/i]],
+ ['destination','Destination',1,[/destination/i,/port\s*of\s*discharge/i,/\bpod\b/i,/to\s*(port|location)/i]],
+ ['mode','Mode',1,[/\bmode\b/i,/transport\s*mode/i,/service\s*type/i]],
+ ['cargoReady','Cargo ready date',1,[/cargo\s*ready/i,/\bcrd\b/i,/ready\s*date/i,/ex\s*works\s*date/i]],
+ ['incoterm','Incoterm',0,[/incoterm/i,/delivery\s*terms?/i]],
+ ['delivery','Requested delivery',0,[/requested\s*delivery/i,/delivery\s*date/i,/\brdd\b/i]],
+ ['equipment','Equipment or packaging',0,[/equipment/i,/container\s*type/i,/packing/i,/package\s*type/i]],
+ ['commodity','Commodity',0,[/commodity/i,/goods\s*description/i,/description/i,/product/i]],
+ ['hs','HS code',0,[/\bhs\s*code\b/i,/\bhts\b/i,/tariff\s*code/i]],
+ ['qty','Quantity',0,[/\bqty\b/i,/quantity/i,/cartons/i,/pieces/i]],
+ ['weight','Gross weight',0,[/gross\s*weight/i,/\bgw\b/i,/weight/i]],
+ ['volume','Volume',0,[/volume/i,/\bcbm\b/i]],
+ ['dg','Dangerous goods',0,[/dangerous/i,/\bdg\b/i,/hazard/i,/\bimo\s*class\b/i]]
+];
+const REQ=BKF.filter(f=>f[2]).map(f=>f[0]);
+let bkHead=null,bkRows=null,bkFp='',bkTrunc=false;
+function bkFingerprint(head){return norm(head.map(h=>String(h||'').trim()).join(' | ')).trim();}
+function bkTierMix(){
+  const l=S.bk.list,t={1:0,2:0,3:0};
+  l.forEach(b=>{t[b.tier]=(t[b.tier]||0)+1;});
+  return t;
+}
+VIEW.booking=()=>{
+  const l=S.bk.list,drafts=l.filter(b=>b.missing.length).length;
+  const mix=bkTierMix(),unmapped=l.length?Math.round(mix[3]/l.length*100):null;
+  const tn=Object.keys(S.bk.tmpl).length;
+  return head('However it arrives','Booking',
+    'One canonical booking record, whatever channel it came on. Structured feeds, a client template, or an attachment nobody has seen before \u2014 the rules only ever see the record.')+
+  tiles([['Bookings',l.length],['Held as drafts',drafts],['Arrived unmapped',unmapped===null?'\u2013':unmapped+'%']])+
+  '<section class="card"><div class="lab">Paste or upload a booking file</div>'+
+  '<textarea id="bkin" placeholder="Booking Ref,Shipper,Consignee,POL,POD,Mode,Cargo Ready Date,Incoterm&#10;SG-BK-0012,Acme Components,Northfield Assembly,Singapore,Rotterdam,Sea,2027-01-18,FCA"></textarea>'+
+  '<div class="drop" id="bkdrop">'+
+  '<input type="file" id="bkfile" accept=".csv,.tsv,.txt,text/csv,text/plain" style="display:none">'+
+  '<button class="btn sec" id="bkpick">Upload booking file</button>'+
+  '<span class="say">or drag a CSV, TSV or text file here. It is read in this browser and never uploaded.</span></div>'+
+  '<div class="chips"><button class="chip" id="bksample">Load a sample file</button></div>'+
+  '<div class="btnrow"><button class="btn" id="bkread">Read the columns</button><button class="btn sec" id="bkclear">Clear bookings</button><span class="err" id="bksay"></span></div>'+
+  '<div id="bkmap"></div></section>'+
+  (tn?'<section class="card"><div class="lab">Templates the tower recognises</div><table style="margin-top:8px"><thead><tr><th>Template</th><th>Mapped fields</th><th></th></tr></thead><tbody>'+
+    Object.keys(S.bk.tmpl).map(k=>'<tr><td><b>'+esc(S.bk.tmpl[k].name)+'</b></td><td>'+Object.keys(S.bk.tmpl[k].map).length+'</td><td><button class="btn sec" data-tdel="'+esc(k)+'">Forget</button></td></tr>').join('')+
+    '</tbody></table><p class="note" style="margin-top:12px">A template is matched on the header row. The same file next month is read without anyone mapping it again, which is what moves a client from tier three to tier two.</p></section>':'')+
+  (l.length?'<section class="card"><div class="lab">Booking records</div><table style="margin-top:8px"><thead><tr><th>Reference</th><th>Parties</th><th>Lane</th><th>Cargo ready</th><th>Tier</th><th></th></tr></thead><tbody>'+
+    l.map(b=>'<tr><td><b>'+esc(b.f.ref||'\u2014')+'</b></td><td>'+esc(b.f.shipper||'\u2014')+' \u2192 '+esc(b.f.consignee||'\u2014')+'</td>'+
+      '<td>'+esc(b.f.origin||'\u2014')+' \u2192 '+esc(b.f.destination||'\u2014')+'</td><td>'+esc(b.f.cargoReady||'\u2014')+'</td>'+
+      '<td><span class="badge '+(b.tier===3?'a':'b')+'">Tier '+b.tier+'</span></td>'+
+      '<td>'+(b.missing.length?'<span class="badge a">Draft</span> <span class="say">missing '+esc(b.missing.join(', '))+'</span>':'<span class="badge g">Booked</span>')+'</td></tr>').join('')+
+    '</tbody></table>'+
+    (drafts?'<p class="note" style="margin-top:12px">A draft is not a booking. '+drafts+' record'+(drafts===1?'':'s')+' reached the tower without a field it needs, so the tower holds it and raises the gap rather than inventing the value. Rule 1 \u2014 a booking is a commitment, and the tower does not make commitments on the customer\u2019s behalf.</p>':'')+
+    '</section>'
+   :'<div class="empty">No bookings read yet. Paste a file above, or '+'<button class="btn" id="bksample2" style="margin-top:12px;display:block">Load a sample file</button>'+'<div class="note" style="margin-top:9px">The sample is six invented bookings, two of them deliberately incomplete.</div></div>')+
+  '<section class="card"><div class="lab">The three tiers</div>'+
+  '<table style="margin-top:8px"><thead><tr><th>Tier</th><th>How it arrives</th><th>What the tower does</th><th class="num">Here</th></tr></thead><tbody>'+
+  '<tr><td><span class="badge b">Tier 1</span></td><td>SAP, OData, EDI 300 or 304, an API</td><td>Deterministic mapping. The booking is created.</td><td class="num">'+mix[1]+'</td></tr>'+
+  '<tr><td><span class="badge b">Tier 2</span></td><td>The client\u2019s own form, recognised by its header row</td><td>Mapped once, deterministic from then on.</td><td class="num">'+mix[2]+'</td></tr>'+
+  '<tr><td><span class="badge a">Tier 3</span></td><td>An attachment nobody has mapped before</td><td>Fields are read with their source. Anything required and missing is held as a draft.</td><td class="num">'+mix[3]+'</td></tr>'+
+  '</tbody></table>'+
+  '<p class="note" style="margin-top:12px">Tier 1 needs a connection this page cannot make, so it reads zero here and says so rather than pretending. The share arriving at tier three is the number that funds the integration, and most shippers have never been shown it.</p></section>';
+};
+function bkSample(){
+  return 'Booking Ref,Shipper,Consignee,POL,POD,Mode,Cargo Ready Date,Incoterm,Gross Weight\n'+
+  'SG-BK-0012,Acme Components,Northfield Assembly,Singapore,Rotterdam,Sea,2027-01-18,FCA,8450\n'+
+  'SG-BK-0013,Acme Components,Northfield Assembly,Singapore,Hamburg,Sea,2027-01-20,FCA,6120\n'+
+  'MY-BK-0441,Selat Plastics,Northfield Assembly,Port Klang,Rotterdam,Sea,2027-01-22,FOB,11200\n'+
+  'TH-BK-0098,Chao Phraya Metals,Westmoor Plant,Laem Chabang,Los Angeles,Sea,,FOB,15300\n'+
+  'VN-BK-0210,Red River Textiles,Westmoor Plant,Ho Chi Minh,Long Beach,Air,2027-01-19,CIP,980\n'+
+  'CN-BK-7781,Pearl Delta Tooling,,Shanghai,Felixstowe,Sea,2027-01-25,FCA,4300\n';
+}
+function bkBuild(map,tier){
+  const made=[];
+  bkRows.forEach(r=>{
+    const f={};
+    BKF.forEach(d=>{const i=map[d[0]];if(i!=null&&i>=0)f[d[0]]=String(r[i]==null?'':r[i]).trim();});
+    if(!Object.keys(f).some(k=>f[k]))return;
+    const missing=REQ.filter(k=>!f[k]).map(k=>(BKF.find(d=>d[0]===k)||[,k])[1].toLowerCase());
+    made.push({f:f,tier:tier,missing:missing});
+  });
+  if(!made.length){$('bksay').textContent='Those columns came back empty. Pick different ones.';return false;}
+  S.bk.list=made.concat(S.bk.list).slice(0,300);
+  const held=made.filter(b=>b.missing.length).length;
+  if(held)S.gaps.open+=held;
+  bkHead=null;bkRows=null;save();render();return true;
+}
+WIRE.booking=()=>{
+  const setSample=(id)=>{const b=$(id);if(b)b.onclick=()=>{$('bkin').value=bkSample();bkRead();};};
+  setSample('bksample');setSample('bksample2');
+  $('bkclear').onclick=()=>{S.bk.list=[];save();render();};
+  $('bkpick').onclick=()=>$('bkfile').click();
+  $('bkfile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{$('bkin').value=String(rd.result||'');bkRead();};rd.readAsText(f);};
+  const dz=$('bkdrop');
+  if(dz){['dragenter','dragover'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.add('over');}));
+   ['dragleave','drop'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.remove('over');}));
+   dz.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(!f)return;const rd=new FileReader();rd.onload=()=>{$('bkin').value=String(rd.result||'');bkRead();};rd.readAsText(f);});}
+  $('bkread').onclick=bkRead;
+  document.querySelectorAll('[data-tdel]').forEach(b=>b.onclick=()=>{delete S.bk.tmpl[b.dataset.tdel];save();render();});
+};
+function bkRead(){
+  const txt=$('bkin').value.trim();
+  $('bksay').textContent='';
+  if(txt.length<12){$('bksay').textContent='Paste a booking file first, or load the sample.';return;}
+  const p=parseCSV(txt,400);
+  if(!p||p.rows.length<2){$('bksay').textContent='That does not read as a table. A header row and at least one booking are needed.';return;}
+  bkHead=p.rows[0].map(h=>String(h||'').trim());bkRows=p.rows.slice(1);bkTrunc=p.truncated;
+  bkFp=bkFingerprint(bkHead);
+  const t=S.bk.tmpl[bkFp];
+  if(t){ $('bkmap').innerHTML='<div class="card" style="margin-top:11px"><div class="lab">Template recognised</div>'+
+    '<p class="say" style="margin-top:8px"><b>'+esc(t.name)+'</b> matches this header row, so nothing needs mapping. '+bkRows.length+' booking'+(bkRows.length===1?'':'s')+' read at tier two.</p>'+
+    '<div class="btnrow"><button class="btn" id="bkgo2">Create the records</button><button class="btn sec" id="bkremap">Map it again</button></div></div>';
+    $('bkgo2').onclick=()=>bkBuild(t.map,2);
+    $('bkremap').onclick=()=>bkShowMap();
+    return; }
+  bkShowMap();
+}
+function bkShowMap(){
+  const opt=(sel)=>'<option value="-1"'+(sel===-1?' selected':'')+'>Not in this file</option>'+
+    bkHead.map((h,i)=>'<option value="'+i+'"'+(i===sel?' selected':'')+'>'+esc(h||('Column '+(i+1)))+'</option>').join('');
+  $('bkmap').innerHTML='<div class="card" style="margin-top:11px"><div class="lab">Map the columns</div>'+
+    '<p class="say" style="margin-top:8px">'+bkRows.length+' booking'+(bkRows.length===1?'':'s')+' and '+bkHead.length+' columns'+(bkTrunc?', showing the first 400':'')+'. This header row has not been seen before, so it reads at tier three until you save it as a template.</p>'+
+    '<div class="row3" style="margin-top:10px">'+
+    BKF.map(d=>'<label class="say" style="flex:1;min-width:200px">'+esc(d[1])+(d[2]?' <b style="color:var(--amber)">\u00b7 required</b>':'')+
+      '<select id="bkm_'+d[0]+'">'+opt(guessCol(bkHead,d[3]))+'</select></label>').join('')+
+    '</div>'+
+    '<div class="row3" style="margin-top:10px"><input id="bktname" placeholder="Name this template, e.g. Northfield weekly booking sheet"></div>'+
+    '<div class="btnrow"><button class="btn" id="bkgo">Create the records</button>'+
+    '<button class="btn sec" id="bksavet">Save as a template and create</button>'+
+    '<button class="btn sec" id="bkcancel">Cancel</button></div></div>';
+  const readMap=()=>{const m={};BKF.forEach(d=>{m[d[0]]=Number($('bkm_'+d[0]).value);});return m;};
+  $('bkcancel').onclick=()=>{$('bkmap').innerHTML='';};
+  $('bkgo').onclick=()=>bkBuild(readMap(),3);
+  $('bksavet').onclick=()=>{
+    const n=$('bktname').value.trim();
+    if(!n){$('bksay').textContent='Give the template a name first.';return;}
+    const m=readMap();S.bk.tmpl[bkFp]={name:n,map:m};
+    bkBuild(m,2);
+  };
+}
 
 /* ---------- CHAIN ---------- */
 const MILESTONES={
