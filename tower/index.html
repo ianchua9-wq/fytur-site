@@ -464,7 +464,21 @@ const DECISIONS=[
  agent:"BC", rec:"Challenge the scans and re-deliver in parallel, then add a rule that catches batch-identical codes.",
  diff:"Judgement"}
 ];
-const LS='fytur-ct-v1';
+const LSBASE='fytur-ct-v1';
+const WSK='fytur-ct-workspaces';
+/* a workspace is one account's tower. the first one keeps the original key,
+   so nothing already stored is moved or lost by this change. */
+function wsKey(slug){return slug&&slug!=='default'?LSBASE+'::'+slug:LSBASE;}
+let WS={active:'default',list:[{slug:'default',name:'First account',created:''}]};
+try{const raw=localStorage.getItem(WSK);
+  if(raw){const p=JSON.parse(raw);
+    if(p&&Array.isArray(p.list)&&p.list.length){WS={active:p.active||p.list[0].slug,list:p.list};}
+  }
+}catch(e){}
+if(!WS.list.some(w=>w.slug===WS.active))WS.active=WS.list[0].slug;
+function wsSave(){try{localStorage.setItem(WSK,JSON.stringify(WS));}catch(e){}}
+function wsName(){const w=WS.list.find(x=>x.slug===WS.active);return w?w.name:'First account';}
+const LS=wsKey(WS.active);
 const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],rs:{over:{},add:[],retired:{},log:[]},bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},in:{log:[]},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
@@ -551,7 +565,7 @@ function nextRuleRef(){
   return 'E-'+String(m+1).padStart(2,'0');
 }
 function rsLog(ref,what,frm,to){
-  S.rs.log.unshift({on:today(),ref:ref,what:what,from:frm==null?'':String(frm),to:to==null?'':String(to)});
+  S.rs.log.unshift({on:today(),by:S.who||'',ref:ref,what:what,from:frm==null?'':String(frm),to:to==null?'':String(to)});
   S.rs.log=S.rs.log.slice(0,200);
 }
 function match(text){
@@ -589,6 +603,7 @@ const SCREENS=[
  {k:'command',n:'Live',pill:null},
  {k:'brief',n:'Brief',pill:null},
  {k:'ruleset',n:'Ruleset',pill:null},
+ {k:'workspace',n:'Workspace',pill:null},
  {k:'intake',n:'Intake',pill:null},
  {k:'board',n:'Board',pill:null},
  {k:'review',n:'Review',pill:null},
@@ -613,7 +628,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, brief:0, ruleset:0, chain:0, flow:0, intake:0, board:0, review:0, actions:(S.act&&S.act.manual?S.act.manual.filter(m=>!m.done).length:0)+S.gaps.open, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, brief:0, ruleset:0, workspace:0, chain:0, flow:0, intake:0, board:0, review:0, actions:(S.act&&S.act.manual?S.act.manual.filter(m=>!m.done).length:0)+S.gaps.open, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -1003,6 +1018,25 @@ function fileZone(id,what){
   '<span class="say">or drag a comma separated, tab separated, text or Excel file here. It is read in this browser and never uploaded.</span>'+
   '<span class="err" id="'+id+'err" style="margin-left:4px"></span></div>';
 }
+function jsonZone(id,what){
+  return '<div class="drop" id="'+id+'drop"><input type="file" id="'+id+'file" accept=".json,application/json" style="display:none">'+
+  '<button class="btn sec" id="'+id+'pick">Upload '+(what||'a file')+'</button>'+
+  '<span class="say">or drag it here. It is read in this browser and never uploaded.</span>'+
+  '<span class="err" id="'+id+'err" style="margin-left:4px"></span></div>';
+}
+function wireJson(id,onText){
+  const pick=$(id+'pick');if(!pick)return;
+  const fail=m=>{const el=$(id+'err');if(el)el.textContent=m;};
+  const take=f=>{fail('');
+    f.text().then(t=>{try{onText(t);}catch(e){fail(e.message||'That file could not be read.');}})
+     .catch(e=>fail(e.message||'That file could not be read.'));};
+  pick.onclick=()=>$(id+'file').click();
+  $(id+'file').onchange=e=>{const g=e.target.files&&e.target.files[0];if(g)take(g);};
+  const dz=$(id+'drop');
+  if(dz){['dragenter','dragover'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.add('over');}));
+   ['dragleave','drop'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.remove('over');}));
+   dz.addEventListener('drop',e=>{const g=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(g)take(g);});}
+}
 function wireFile(id,taId,runId){
   const pick=$(id+'pick');if(!pick)return;
   const take=f=>{const er=$(id+'err');if(er)er.textContent='';
@@ -1230,6 +1264,111 @@ VIEW.brief=()=>{
   '<section class="card"><div class="lab">Why this is not yet automatic</div>'+
    '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">This brief is composed in your browser, from files you loaded in your browser. Nothing has been sent anywhere, and nothing can be, because a web page cannot wake up at seven in the morning and write to you. Making it arrive on its own needs a scheduled job that collects the files, runs the rules and sends the result \u2014 which is a different thing to build, and the honest next step rather than a setting to switch on here.</p></section>';
 };
+/* ---------- WORKSPACE: WHERE THE TOWER LIVES ---------- */
+function slugify(s){return String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40)||('a'+Date.now());}
+function towerExport(){
+  return JSON.stringify({kind:'fytur-control-tower-state',version:1,exported:today(),
+    account:wsName(),operator:S.who||'',state:S},null,2);
+}
+function towerBytes(){try{return JSON.stringify(S).length;}catch(e){return 0;}}
+function rsImportFrom(obj){
+  /* accepts a ruleset file exported from any tower and puts it in force here,
+     without touching the rules this build ships with. */
+  if(!obj||obj.kind!=='fytur-control-tower-ruleset')throw new Error('That is not a ruleset file. Expected one exported from the Ruleset screen.');
+  const shipped={};RULES.forEach(r=>{shipped[r.ref]=r;});
+  let over=0,added=0,retired=0;
+  (obj.rules||[]).forEach(r=>{
+    if(!r.ref||!r.title)return;
+    if(shipped[r.ref]){
+      const s=shipped[r.ref];
+      if(r.title!==s.t||r.decision!==s.d||(r.escalate||'')!==(s.e||'')||(r.resolution||'')!==(s.r||'')){
+        S.rs.over[r.ref]={t:r.title,d:r.decision,e:r.escalate||'',r:r.resolution||''};over++;
+      }
+    } else if(!(S.rs.add||[]).some(x=>x.ref===r.ref)&&!(S.gaps.adopted||[]).some(x=>x.ref===r.ref)){
+      S.rs.add.push({ref:r.ref,t:r.title,d:r.decision,e:r.escalate||'',r:r.resolution||'',k:r.keywords||[]});added++;
+    }
+  });
+  (obj.retired||[]).forEach(r=>{if(r.ref){S.rs.retired[r.ref]={on:r.retiredOn||today(),why:r.because||'retired in an imported ruleset'};retired++;}});
+  rsLog('\u2014','Ruleset imported','', (obj.rules||[]).length+' rules read: '+over+' reworded, '+added+' added, '+retired+' retired');
+  return {over:over,added:added,retired:retired,read:(obj.rules||[]).length};
+}
+VIEW.workspace=()=>{
+  const bytes=towerBytes(),pct=Math.min(100,Math.round(bytes/5242880*100));
+  return head('Where this tower lives','Workspace',
+    'One browser holds this. That is the honest limit of a tower with no server behind it, so everything here exists to make that limit survivable: a file you can carry, and one account kept apart from the next.',
+    '<div class="chips" style="align-self:flex-start"><button class="chip" id="wsdl">Export the whole tower</button></div>')+
+  bigNums([
+    [esc(wsName()),'Account in front of you',WS.list.length>1?WS.list.length+' kept on this browser':'The only one on this browser',''],
+    [Math.round(bytes/1024).toLocaleString('en-US')+' KB','Stored for this account',pct+'% of what this browser allows',pct>80?'dn':pct>50?'wa':'up'],
+    [String(allRules().length),'Rules in force',(S.rs.log||[]).length+' recorded changes',''],
+    [S.who?esc(S.who):'not set','Changes attributed to',S.who?'Stamped on every rule change':'Set a name so changes are attributable','']
+  ])+
+  '<section class="card"><div class="lab">Accounts on this browser</div>'+
+   '<table style="margin-top:8px"><thead><tr><th>Account</th><th>Stored under</th><th></th></tr></thead><tbody>'+
+   WS.list.map(w=>'<tr><td>'+esc(w.name)+(w.slug===WS.active?' <span class="badge g">open now</span>':'')+'</td>'+
+     '<td class="say">'+esc(wsKey(w.slug))+'</td>'+
+     '<td>'+(w.slug===WS.active?'<button class="btn sec wsrn" data-slug="'+esc(w.slug)+'">Rename</button>'
+       :'<button class="btn sec wsgo" data-slug="'+esc(w.slug)+'">Open</button> <button class="btn sec wsdel" data-slug="'+esc(w.slug)+'">Delete</button>')+
+     '</td></tr>').join('')+'</tbody></table>'+
+   '<div class="btnrow"><button class="btn" id="wsnew">Add an account</button></div>'+
+   '<p class="note" style="margin-top:10px">Each account is a separate tower with its own events, rules, rates and history. They never mix. Switching reloads the page, because every screen reads from whichever one is open.</p></section>'+
+  '<section class="card"><div class="lab">Carry it somewhere else</div>'+
+   '<p class="say" style="margin-top:9px;line-height:1.7;max-width:52em">There is no server, so nothing is backed up anywhere. Clearing this browser\u2019s site data deletes the account in front of you. An exported file is the only copy that survives that, and it is also how you move a tower to another machine or give it to somebody.</p>'+
+   '<label style="margin-top:12px;display:block">Load a tower file</label>'+
+   jsonZone('wsin','a tower file exported from this screen')+
+   '<div class="say" id="wssay" style="margin-top:9px"></div>'+
+   '<p class="note" style="margin-top:10px">Loading a tower file replaces everything in the account that is open. It does not merge. Export the current one first if you want to keep it.</p></section>'+
+  '<section class="card"><div class="lab">Load a ruleset on its own</div>'+
+   '<p class="say" style="margin-top:9px;line-height:1.7;max-width:52em">A ruleset file carries only the rules, so it can be moved between accounts, restored after a mistake, or handed to a customer and taken back changed. The rules this build ships with are never overwritten \u2014 an imported wording sits on top of them and can still be reverted.</p>'+
+   jsonZone('rsin','a ruleset file')+
+   '<div class="say" id="rsinsay" style="margin-top:9px"></div></section>'+
+  '<section class="card"><div class="lab">Who is making the changes</div>'+
+   '<label style="margin-top:9px;display:block">Name recorded against rule changes</label>'+
+   '<input id="wswho" value="'+esc(S.who||'')+'" placeholder="A person, not a department">'+
+   '<div class="btnrow"><button class="btn" id="wswhosave">Record this name</button></div>'+
+   '<p class="note" style="margin-top:10px">This is attribution, not security. Anyone who opens this browser can type any name and change any rule. Without an account system behind it there is nothing here that can stop them, and saying otherwise would be worse than the gap.</p></section>';
+};
+WIRE.workspace=()=>{
+  const dl=$('wsdl');
+  if(dl)dl.onclick=()=>{
+    const blob=new Blob([towerExport()],{type:'application/json'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download='control-tower-'+slugify(wsName())+'-'+today()+'.json';a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),2000);};
+  const nw=$('wsnew');
+  if(nw)nw.onclick=()=>{
+    const n=prompt('What is this account called?','');
+    if(n===null||!n.trim())return;
+    let slug=slugify(n);while(WS.list.some(w=>w.slug===slug))slug=slug+'-2';
+    WS.list.push({slug:slug,name:n.trim(),created:today()});WS.active=slug;wsSave();location.reload();};
+  document.querySelectorAll('.wsgo').forEach(b=>b.onclick=()=>{save();WS.active=b.dataset.slug;wsSave();location.reload();});
+  document.querySelectorAll('.wsrn').forEach(b=>b.onclick=()=>{
+    const w=WS.list.find(x=>x.slug===b.dataset.slug);if(!w)return;
+    const n=prompt('Rename this account',''+w.name);
+    if(n===null||!n.trim())return;
+    w.name=n.trim();wsSave();render();});
+  document.querySelectorAll('.wsdel').forEach(b=>b.onclick=()=>{
+    const w=WS.list.find(x=>x.slug===b.dataset.slug);if(!w)return;
+    if(!confirm('Delete "'+w.name+'" and everything stored under it?\n\nThis cannot be undone and there is no backup. Export it first if you may want it back.'))return;
+    try{localStorage.removeItem(wsKey(w.slug));}catch(e){}
+    WS.list=WS.list.filter(x=>x.slug!==w.slug);
+    if(!WS.list.length)WS.list=[{slug:'default',name:'First account',created:today()}];
+    wsSave();render();});
+  const ws=$('wswhosave');
+  if(ws)ws.onclick=()=>{S.who=$('wswho').value.trim();save();sayTo('wssay','');render();};
+  wireJson('wsin',t=>{
+    const o=JSON.parse(t);
+    if(!o||o.kind!=='fytur-control-tower-state')throw new Error('That is not a tower file. Expected one exported from this screen.');
+    if(!confirm('Replace everything in "'+wsName()+'" with the file exported on '+(o.exported||'an unknown date')+'?\n\nThis does not merge.'))return;
+    S=Object.assign(JSON.parse(JSON.stringify(DEF)),o.state||{});save();location.reload();
+  });
+  wireJson('rsin',t=>{
+    const r=rsImportFrom(JSON.parse(t));
+    save();render();
+    sayTo('rsinsay',r.read+' rules read. '+r.over+' reworded, '+r.added+' added, '+r.retired+' retired. Every change is on the Ruleset screen.');
+  });
+};
+
 /* ---------- THE RULESET ---------- */
 let rsEdit=null;
 function rsOrigin(ref){
@@ -1281,8 +1420,8 @@ VIEW.ruleset=()=>{
     ret.map(r=>'<tr><td><span class="ref">'+esc(r.ref)+'</span></td><td>'+esc(r.t)+'</td><td class="say">'+esc(S.rs.retired[r.ref].on)+'</td><td class="say">'+esc(S.rs.retired[r.ref].why||'no reason given')+'</td>'+
       '<td><button class="btn sec rsre" data-ref="'+esc(r.ref)+'">Put back in force</button></td></tr>').join('')+'</tbody></table></section>':'')+
   '<section class="card"><div class="lab">What changed, and when</div>'+
-   (log.length?'<table style="margin-top:8px"><thead><tr><th>Date</th><th>Reference</th><th>Change</th><th>From</th><th>To</th></tr></thead><tbody>'+
-     log.slice(0,40).map(x=>'<tr><td class="say">'+esc(x.on)+'</td><td><span class="ref">'+esc(x.ref)+'</span></td><td>'+esc(x.what)+'</td>'+
+   (log.length?'<table style="margin-top:8px"><thead><tr><th>Date</th><th>By</th><th>Reference</th><th>Change</th><th>From</th><th>To</th></tr></thead><tbody>'+
+     log.slice(0,40).map(x=>'<tr><td class="say">'+esc(x.on)+'</td><td class="say">'+esc(x.by||'not recorded')+'</td><td><span class="ref">'+esc(x.ref)+'</span></td><td>'+esc(x.what)+'</td>'+
        '<td class="say">'+esc(x.from.slice(0,90)+(x.from.length>90?'\u2026':''))+'</td><td class="say">'+esc(x.to.slice(0,90)+(x.to.length>90?'\u2026':''))+'</td></tr>').join('')+
      '</tbody></table>'+moreNote(Math.min(40,log.length),log.length,'changes')
      :'<div class="empty" style="margin-top:11px">Nothing has been changed yet. Every edit, retirement and restoration lands here with the wording it replaced.</div>')+
@@ -1358,7 +1497,7 @@ VIEW.queue=()=>{
   const openAll=S.queue.filter(q=>!q.done),doneAll=S.queue.filter(q=>q.done);
   const open=openAll.slice(0,SHOW),done=doneAll.slice(0,SHOW);
   const gaps=open.filter(q=>!q.ref).length;
-  return head('Exception queue','Events','One line per event. The tower applies step 0 to each, sorts by what closes first, and marks anything no rule covers.','<div class="btnrow" style="margin:0"><button class="btn sec" id="qexport">Export log</button></div>')+
+  return head('Exception queue','Events','One line per event. The tower applies step 0 to each, sorts by what closes first, and marks anything no rule covers.','<div class="btnrow" style="margin:0"><button class="btn sec" id="qexport">Copy the log</button><button class="btn sec" id="qdl">Download the log</button></div>')+
   tiles([['In queue',open.length],['No rule covers',gaps],['Worked',done.length]])+
   '<section class="card"><div class="lab">Paste the day\'s events</div>'+
   '<textarea id="qin" placeholder="SG-OC-44990 | Container held at customs on an HS code discrepancy, free time expires in three days&#10;TH-AR-10233 | Temperature excursion logged on the reefer overnight&#10;MY-LM-88120 | Forty deliveries marked attempted-no-access in one postcode"></textarea>'+
@@ -1468,6 +1607,16 @@ WIRE.queue=()=>{
     dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('over');readFile(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0]);});
   }
   $('qclear').onclick=()=>{if(S.sample){S.ledger=[];S.dd=[];S.risk=[];S.mar=[];}S.queue=[];S.sample=false;save();render();};
+  const qd=$('qdl');
+  if(qd)qd.onclick=()=>{
+    const n=S.queue.length+S.dec.calls.length+S.gaps.adopted.length;
+    if(!n){$('qsay').textContent='Nothing recorded yet.';return;}
+    const blob=new Blob([dayLog(',')],{type:'text/csv'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    a.download='control-tower-log-'+today()+'.csv';a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+    $('qsay').textContent='Downloaded as a comma separated file. It opens in Excel directly.';
+  };
   $('qexport').onclick=()=>{
     const n=S.queue.length+S.dec.calls.length+S.gaps.adopted.length;
     if(!n){$('qsay').textContent='Nothing recorded yet.';return;}
