@@ -406,7 +406,7 @@ const DECISIONS=[
  diff:"Judgement"}
 ];
 const LS='fytur-ct-v1';
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}}};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
 if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
@@ -418,6 +418,9 @@ if(!S.sp||typeof S.sp!=='object')S.sp={reqs:[]};
 if(!Array.isArray(S.sp.reqs))S.sp.reqs=[];
 if(!S.kpi||typeof S.kpi!=='object')S.kpi={agreed:{}};
 if(!S.kpi.agreed||typeof S.kpi.agreed!=='object')S.kpi.agreed={};
+if(!S.tr||typeof S.tr!=='object')S.tr={rows:[],opts:[]};
+if(!Array.isArray(S.tr.rows))S.tr.rows=[];
+if(!Array.isArray(S.tr.opts))S.tr.opts=[];
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -465,6 +468,7 @@ const SCREENS=[
  {k:'docs',n:'Documents',pill:null},
  {k:'alloc',n:'Allocation',pill:null},
  {k:'spot',n:'Spot quote',pill:null},
+ {k:'transit',n:'Main leg',pill:null},
  {k:'queue',n:'Events',pill:null},
  {k:'decisions',n:'Decisions',pill:null},
  {k:'gaps',n:'Gaps',pill:null},
@@ -476,7 +480,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:(S.queue.length?Math.max(0,DECISIONS.length-S.dec.i):0), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:(S.queue.length?Math.max(0,DECISIONS.length-S.dec.i):0), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -1115,6 +1119,145 @@ VIEW.command=()=>{
 };
 
 /* ---------- THE CASE ---------- */
+
+/* ---------- MAIN LEG ---------- */
+const TRF=[
+ ['ref','Reference',[/\bref(erence)?\b/i,/shipment/i,/container/i,/\bawb\b/i,/\bbl\b/i]],
+ ['mode','Mode',[/\bmode\b/i,/transport/i]],
+ ['origin','Origin',[/origin/i,/\bpol\b/i,/from/i]],
+ ['dest','Destination',[/destination/i,/\bpod\b/i,/\bto\b/i]],
+ ['vessel','Vessel or flight',[/vessel/i,/flight/i,/voyage/i,/carrier/i]],
+ ['etd','Departed',[/\betd\b/i,/departed/i,/sailed/i]],
+ ['promised','Promised arrival',[/promised/i,/original\s*eta/i,/planned\s*eta/i,/contract(ed)?\s*eta/i]],
+ ['eta','Current arrival',[/current\s*eta/i,/\beta\b/i,/revised/i,/latest/i]],
+ ['need','Required on site',[/required/i,/need(ed)?\s*(by|on)/i,/line\s*stop/i,/\brdd\b/i]]
+];
+const dayDiff=(a,b)=>{const x=new Date(a+'T00:00:00'),y=new Date(b+'T00:00:00');
+  return (isNaN(x)||isNaN(y))?null:Math.round((x-y)/86400000);};
+const addDays=(d,n)=>{const x=new Date(d+'T00:00:00');if(isNaN(x))return null;
+  x.setDate(x.getDate()+n);return x.toISOString().slice(0,10);};
+function trAdjusted(s){
+  if(!s.eta)return null;
+  const adj=Number(s.adj||0);
+  return adj?addDays(s.eta,adj):s.eta;
+}
+function trExposure(s){
+  const hay=norm(s.origin+' '+s.dest+' '+s.vessel+' '+s.ref);
+  return (S.risk||[]).filter(r=>{const w=norm(r.where).trim();return w&&hay.indexOf(' '+w+' ')>=0;});
+}
+function trState(s){
+  const eta=trAdjusted(s);
+  if(!eta||!s.need)return {k:'unknown',t:'No required date'};
+  const d=dayDiff(eta,s.need);
+  if(d==null)return {k:'unknown',t:'Dates unreadable'};
+  if(d>0)return {k:'miss',t:'Misses by '+d+'d'};
+  if(d>-2)return {k:'tight',t:'Clears by '+Math.abs(d)+'d'};
+  return {k:'ok',t:'Clears by '+Math.abs(d)+'d'};
+}
+function trSample(){
+ return 'Ref,Mode,Origin,Destination,Vessel,ETD,Promised ETA,Current ETA,Required On Site\n'+
+ 'SG-OC-44990,Sea,Singapore,Rotterdam,MV Northwind 014E,2026-12-08,2027-01-09,2027-01-09,2027-01-14\n'+
+ 'MY-OC-10233,Sea,Port Klang,Rotterdam,MV Northwind 014E,2026-12-09,2027-01-11,2027-01-19,2027-01-15\n'+
+ 'TH-OC-88120,Sea,Laem Chabang,Los Angeles,MV Pacific Dawn 221W,2026-12-14,2027-01-06,2027-01-06,2027-01-20\n'+
+ 'VN-AR-55010,Air,Ho Chi Minh,Long Beach,VN8821,2026-12-28,2026-12-31,2027-01-02,2027-01-03\n';
+}
+VIEW.transit=()=>{
+  const l=S.tr.rows||[];
+  const states=l.map(trState);
+  const miss=states.filter(x=>x.k==='miss').length,tight=states.filter(x=>x.k==='tight').length;
+  const exposed=l.filter(s=>trExposure(s).length).length;
+  return head('Visible, and argued with','Main leg',
+    'Promised arrival, current arrival, and the date the cargo is actually needed. Every adjustment carries its reason, so a date can be challenged instead of believed.')+
+  tiles([['Missing the need date',miss],['Inside two days',tight],['Touched by a watchlist event',exposed]])+
+  '<section class="card"><div class="lab">Paste or upload what is in transit</div>'+
+  '<textarea id="trin" placeholder="Ref,Mode,Origin,Destination,Vessel,ETD,Promised ETA,Current ETA,Required On Site"></textarea>'+
+  '<div class="chips"><button class="chip" id="trsample">Load a sample</button></div>'+
+  '<div class="btnrow"><button class="btn" id="trrun">Read it</button><button class="btn sec" id="trclear">Clear</button><span class="err" id="trsay"></span></div></section>'+
+  (!l.length?'<div class="empty">Nothing in transit. Paste a list above, or '+'<button class="btn" id="trsample2" style="margin-top:12px;display:block">Load a sample</button>'+
+    '<div class="note" style="margin-top:9px">Four invented shipments, three ocean and one air. Add an announced event on the Risk screen and the exposure column fills.</div></div>'
+   :'<section class="card"><div class="lab">In transit</div>'+
+    '<table style="margin-top:8px"><thead><tr><th>Ref</th><th>Lane</th><th>Promised</th><th>Carrier ETA</th><th>Adjusted</th><th>Needed</th><th>Standing</th><th>Exposure</th></tr></thead><tbody>'+
+    l.map((s,i)=>{
+      const st=trState(s),adj=trAdjusted(s),ex=trExposure(s);
+      const slip=(s.promised&&s.eta)?dayDiff(s.eta,s.promised):null;
+      const band=st.k==='miss'?'a':st.k==='tight'?'n':st.k==='ok'?'g':'n';
+      return '<tr><td><b>'+esc(s.ref)+'</b><div class="say">'+esc(s.mode||'')+'</div></td>'+
+      '<td>'+esc(s.origin)+' \u2192 '+esc(s.dest)+'<div class="say">'+esc(s.vessel||'')+'</div></td>'+
+      '<td>'+esc(s.promised||'\u2014')+'</td>'+
+      '<td>'+esc(s.eta||'\u2014')+(slip?'<div class="say" style="color:var(--amber)">'+(slip>0?'+':'')+slip+'d against promise</div>':'')+'</td>'+
+      '<td>'+(s.adj?'<b>'+esc(adj)+'</b><div class="say">+'+s.adj+'d \u00b7 '+esc(s.why||'no reason given')+'</div>':'<span class="say">no adjustment</span>')+'</td>'+
+      '<td>'+esc(s.need||'\u2014')+'</td>'+
+      '<td><span class="badge '+band+'">'+esc(st.t)+'</span></td>'+
+      '<td>'+(ex.length?ex.map(e=>'<span class="badge a">'+esc(e.what)+'</span>').join(' '):'<span class="say">none</span>')+'</td></tr>'+
+      '<tr><td colspan="8" style="padding-top:0">'+
+       '<div class="row3"><input id="tra_'+i+'" '+'style="flex:0 0 110px" placeholder="+ days" inputmode="numeric" value="'+(s.adj||'')+'">'+
+       '<input id="trw_'+i+'" style="flex:1;min-width:220px" placeholder="Reason for the adjustment, e.g. berth waiting at transhipment" value="'+esc(s.why||'')+'">'+
+       '<button class="btn sec" data-tra="'+i+'">Apply</button>'+
+       (st.k==='miss'?'<button class="btn" data-trr="'+i+'">Raise as an exception</button>':'')+'</div></td></tr>';
+    }).join('')+'</tbody></table>'+
+    '<p class="note" style="margin-top:12px">The adjusted date is the carrier\u2019s date plus a number somebody owns, with the reason beside it. That is the honest form of a predictive arrival: a carrier ETA and a named allowance can both be argued with, and a model\u2019s number cannot. There is no AIS feed and no carrier API behind this page.</p></section>'+
+    '<section class="card"><div class="lab">Reroute, if it is worth it</div>'+
+    '<div class="row3" style="margin-top:9px"><input id="rrref" style="flex:1;min-width:170px" placeholder="Which shipment"><input id="rrwhat" style="flex:1;min-width:220px" placeholder="The option, e.g. discharge Antwerp, truck to site">'+
+    '<input id="rrcost" style="flex:0 0 150px" placeholder="Added cost USD" inputmode="decimal"><label class="say" style="flex:1;min-width:160px">New arrival<input id="rreta" type="date"></label></div>'+
+    '<div class="btnrow"><button class="btn" id="rradd">Add the option</button><span class="err" id="rrsay"></span></div>'+
+    ((S.tr.opts||[]).length?'<table style="margin-top:10px"><thead><tr><th>Shipment</th><th>Option</th><th class="num">Added cost</th><th>New arrival</th><th class="num">Days bought</th><th class="num">Cost per day</th><th>Clears the need date</th><th></th></tr></thead><tbody>'+
+      S.tr.opts.map((o,i)=>{
+        const s=l.find(x=>norm(x.ref).trim()===norm(o.ref).trim());
+        const base=s?trAdjusted(s):null;
+        const bought=(base&&o.eta)?dayDiff(base,o.eta):null;
+        const per=(bought&&bought>0&&o.cost!=null)?o.cost/bought:null;
+        const clears=(s&&s.need&&o.eta)?dayDiff(o.eta,s.need)<=0:null;
+        return '<tr><td><b>'+esc(o.ref)+'</b></td><td>'+esc(o.what)+'</td><td class="num">'+(o.cost==null?'\u2014':money(o.cost))+'</td>'+
+        '<td>'+esc(o.eta||'\u2014')+'</td><td class="num">'+(bought==null?'\u2014':(bought>0?'<b>'+bought+'</b>':bought))+'</td>'+
+        '<td class="num">'+(per==null?'\u2014':money(per))+'</td>'+
+        '<td>'+(clears==null?'<span class="say">\u2014</span>':clears?'<span class="badge g">Yes</span>':'<span class="badge a">No \u2014 still late</span>')+'</td>'+
+        '<td><button class="btn sec" data-ordel="'+i+'">Remove</button></td></tr>';}).join('')+
+      '</tbody></table>'+
+      '<p class="note" style="margin-top:12px">Cost per day bought is the number that settles it, and an option that does not clear the need date buys nothing at any price. The tower does not choose: re-routing spends the customer\u2019s money, so under rule 1 the options go to them costed, with a deadline.</p>'
+     :'<p class="say" style="margin-top:10px">No options recorded. Add one against a shipment that is missing its date.</p>')+
+    '</section>')+
+  '<section class="card"><div class="lab">What visibility is not</div>'+
+  '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">A map with a dot on it tells a customer where the box is. It does not tell them whether the line stops. The three dates that matter are the one that was promised, the one the carrier now says, and the one the cargo is actually needed. Only the third makes the first two mean anything, and it is the one most towers never hold.</p></section>';
+};
+WIRE.transit=()=>{
+  const setS=id=>{const b=$(id);if(b)b.onclick=()=>{$('trin').value=trSample();trRun();};};
+  setS('trsample');setS('trsample2');
+  $('trclear').onclick=()=>{S.tr.rows=[];S.tr.opts=[];save();render();};
+  $('trrun').onclick=trRun;
+  document.querySelectorAll('[data-tra]').forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.tra,s=S.tr.rows[i];if(!s)return;
+    s.adj=parseInt($('tra_'+i).value,10)||0;s.why=$('trw_'+i).value.trim();save();render();});
+  document.querySelectorAll('[data-trr]').forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.trr,s=S.tr.rows[i];if(!s)return;
+    const st=trState(s);
+    const t='Announced disruption and ETA slip: '+s.origin+' to '+s.dest+' now arriving '+trAdjusted(s)+', '+st.t.toLowerCase()+' against the required date. Re-route or hold.';
+    const m=match(t);
+    S.queue.unshift({id:s.ref,t:t,ref:m?m.rule.ref:null,act:m?m.rule.d:holding('y','n'),
+      who:m?(/customer/i.test(m.rule.d)?'Customer':'4PL'):'Raise as gap',done:false});
+    S.sample=false;save();render();});
+  const ra=$('rradd');
+  if(ra)ra.onclick=()=>{
+    const r=$('rrref').value.trim();
+    if(!r){$('rrsay').textContent='Name the shipment first.';return;}
+    S.tr.opts.unshift({ref:r,what:$('rrwhat').value.trim()||'option',cost:num($('rrcost').value),eta:$('rreta').value});
+    save();render();};
+  document.querySelectorAll('[data-ordel]').forEach(b=>b.onclick=()=>{S.tr.opts.splice(+b.dataset.ordel,1);save();render();});
+};
+function trRun(){
+  const txt=$('trin').value.trim();$('trsay').textContent='';
+  if(txt.length<12){$('trsay').textContent='Paste a transit list first, or load the sample.';return;}
+  const p=parseCSV(txt,400);
+  if(!p||p.rows.length<2){$('trsay').textContent='That does not read as a table. A header row and at least one shipment are needed.';return;}
+  const head=p.rows[0].map(x=>String(x||'').trim()),map={};
+  TRF.forEach(d=>{map[d[0]]=guessCol(head,d[2]);});
+  if(map.ref<0){$('trsay').textContent='A reference column is needed.';return;}
+  const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
+  const rows=p.rows.slice(1).map(r=>({ref:g(r,'ref'),mode:g(r,'mode'),origin:g(r,'origin'),dest:g(r,'dest'),
+    vessel:g(r,'vessel'),etd:g(r,'etd'),promised:g(r,'promised'),eta:g(r,'eta'),need:g(r,'need'),adj:0,why:''}))
+    .filter(r=>r.ref);
+  if(!rows.length){$('trsay').textContent='No shipments read from that file.';return;}
+  S.tr.rows=rows;save();render();
+}
 
 /* ---------- KPI SCORECARDS ---------- */
 function kpiNum(){
