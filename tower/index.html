@@ -290,7 +290,7 @@ const RULES = [
  {ref:"E-07",t:"Short ship from supplier",k:["short ship","short shipped","partial shipment","balance quantity","under-delivered"],d:"Calculate cover and send the options with freight and cover impact. Confirm before releasing or holding.",e:"Always, where cover is affected",r:"Options with freight and cover impact sent to the customer"},
  {ref:"E-08",t:"Non-delivery or unsigned proof of delivery",k:["proof of delivery","unsigned pod","non-delivery","not arrived","nothing arrived","pod","unsigned"],d:"Trace to the last independent scan before any claim opens. A proof of delivery that nobody signed is not evidence of delivery.",e:"Trace inconclusive within the window the agreement names",r:"Investigation opened, ownership named, root cause analysis requested from the carrier"},
  {ref:"E-09",t:"Damage or loss",k:["damage","damaged","cargo loss","loss claim","goods lost","broken","arrived damaged","cargo damaged","damage report","visibly damaged"],d:"Customer accountable throughout. The tower files and gathers the evidence.",e:"Claim contested",r:"Claim record and root cause analysis to the customer"},
- {ref:"E-10",t:"Carrier performance below the agreed threshold",k:["carrier performance","on-time delivery","on-time","otd","service level","control lane"],d:"Verify against a control lane, then act within the agreement. Where re-tender is not covered, propose the change and have the customer confirm it before making it.",e:"The number of consecutive measured periods the agreement names",r:"Performance record and notice copied to the customer"},
+ {ref:"E-10",t:"Carrier performance below the agreed threshold",k:["carrier performance","performance below","below threshold","below the threshold","missed target","service failure","otd below","service level breach","control lane"],d:"Verify against a control lane, then act within the agreement. Where re-tender is not covered, propose the change and have the customer confirm it before making it.",e:"The number of consecutive measured periods the agreement names",r:"Performance record and notice copied to the customer"},
  {ref:"E-11",t:"Mass false exceptions or a data quality event",k:["false exceptions","data quality","duplicate exceptions","feed error","mass exceptions","spurious","reporting method","physically changed","fired at once","data correction"],d:"Identify the source and correct the rule. Never suppress silently. Any reduction in visibility is the customer's to accept.",e:"Always, where customer-visible events are affected",r:"Data quality finding issued with the count and the cause"},
  {ref:"E-12",t:"Forecast disruption: strike, closure, weather",k:["strike","port closure","typhoon","severe weather","congestion","announced disruption","announced","strike announced","closure"],d:"Identify exposed shipments, cost the alternatives, send with a deadline. The customer decides to re-route or hold.",e:"Always",r:"Exposure list, options, cost of each and a decision deadline"},
  {ref:"E-13",t:"Customer contacts the tower directly",k:["contacted directly","emailed directly","direct approach","bypassed the channel","agreed channel","went around","directly","planner","bypass","bypassed"],d:"Escalate the approach, re-route it to the agreed channel, then test whether the procedure needs updating.",e:"On every direct approach, not only once bypassing becomes repeated",r:"The escalation, the action taken, and any gap found"},
@@ -568,13 +568,46 @@ function rsLog(ref,what,frm,to){
   S.rs.log.unshift({on:today(),by:S.who||'',ref:ref,what:what,from:frm==null?'':String(frm),to:to==null?'':String(to)});
   S.rs.log=S.rs.log.slice(0,200);
 }
+/* words that mean the same thing to an operator but not to a string compare */
+const SYNONYM={
+  held:['hold','holding','detained'], hold:['held','holding','detained'],
+  omitted:['omission','skipped','bypassed'], omission:['omitted','skipped'],
+  rolled:['rollover','rolling','bumped','offloaded'],
+  delayed:['delay','late','slipped'], delay:['delayed','slipped'],
+  shortage:['short','shortfall'], cleared:['clearance','release'],
+  invoiced:['invoice','billing','billed'], cancelled:['cancel','cancellation'],
+  damaged:['damage','damages']
+};
+function wstem(w){return w.length<5?w:w.replace(/(ingly|edly)$/,'').replace(/(ing|ed|es|s)$/,'');}
+function wforms(w){const s=new Set([w,wstem(w)]);(SYNONYM[w]||[]).forEach(x=>{s.add(x);s.add(wstem(x));});return s;}
+/* a keyword only one rule claims is a strong signal; one many rules share is weak.
+   worked out from the ruleset itself, so an edited or imported ruleset stays calibrated. */
+function keywordWeightTable(rules){
+  const n={};rules.forEach(r=>{new Set((r.k||[]).map(k=>norm(k).trim())).forEach(k=>{n[k]=(n[k]||0)+1;});});
+  return n;
+}
 function match(text){
-  const low=norm(text);let best=null,bs=0;
-  for(const r of allRules()){let s=0;
-    for(const kw of r.k){const k=norm(kw).trim();if(!k)continue;
-      if(low.includes(' '+k+' '))s+=/\s/.test(String(kw).trim())?2:1;}
-    if(s>bs){bs=s;best=r;}}
-  return bs>=2?{rule:best,score:bs}:null;
+  const rules=allRules(),own=keywordWeightTable(rules);
+  const low=norm(text);
+  const stems=new Set();low.trim().split(' ').filter(Boolean).forEach(w=>{stems.add(w);stems.add(wstem(w));});
+  let best=null,bs=0,bterms=[];
+  for(const r of rules){
+    let s=0;const terms=[];
+    for(const kw of (r.k||[])){
+      const k=norm(kw).trim();if(!k)continue;
+      const parts=k.split(' ');
+      const base=parts.length>1?2:((own[k]||1)===1?2:1);
+      if(low.includes(' '+k+' ')){s+=base;terms.push(kw);continue;}
+      if(parts.length>1){
+        if(parts.every(p=>{for(const v of wforms(p))if(stems.has(v))return true;return false;})){
+          s+=1.5;terms.push(kw+' (words apart)');}
+      } else {
+        for(const v of wforms(k)){if(stems.has(v)){s+=base*0.6;terms.push(kw+' (related wording)');break;}}
+      }
+    }
+    if(s>bs){bs=s;best=r;bterms=terms;}
+  }
+  return bs>=2?{rule:best,score:Math.round(bs*100)/100,terms:bterms}:null;
 }
 function stepsFor(mny,safe,covered){
   const o=[STEPS[0]];
@@ -1509,7 +1542,7 @@ VIEW.queue=()=>{
 '<div class="chips"><button class="chip" id="qsample">Run a sample day</button></div>'+
   '<div class="btnrow"><button class="btn" id="qrun">Triage</button><button class="btn sec" id="qclear">Clear queue</button><span class="say" id="qsay"></span></div></section>'+
   (S.sample?'<div class="note" style="margin-bottom:-4px">Showing a sample day. Clear the queue to work on your own events.</div>':'')+(open.length?'<section class="card"><div class="lab">Open</div><table><thead><tr><th>Ref</th><th>Event</th><th>Rule</th><th>Action</th><th>Decides</th><th></th></tr></thead><tbody>'+
-   open.slice(0,100).map(q=>'<tr><td>'+esc(q.id)+'</td><td style="max-width:300px">'+esc(q.t)+'</td><td>'+(q.ref?'<span class="badge b">'+esc(q.ref)+'</span>':'<span class="badge a">Gap</span>')+'</td>'+
+   open.slice(0,100).map(q=>'<tr><td>'+esc(q.id)+'</td><td style="max-width:300px">'+esc(q.t)+'</td><td>'+(q.ref?'<span class="badge b">'+esc(q.ref)+'</span>'+(q.why?'<div class="say" style="margin-top:4px;font-size:11px">matched on: '+esc(q.why)+'</div>':''):'<span class="badge a">Gap</span>')+'</td>'+
    '<td style="max-width:260px">'+esc(q.act)+'</td><td>'+esc(q.who)+'</td><td><button class="btn sec" data-done="'+esc(q.id)+'">Work</button></td></tr>').join('')+'</tbody></table>'+(open.length>100?'<p class="note" style="padding:11px 18px 2px">Showing the first 100 of '+open.length+' open events. Every figure on this page and on Live counts all of them.</p>':'')+'</section>':
    '<div class="empty">Nothing in the queue yet. Paste a day\'s events above, or '+'<button class="btn" id="qsample2" style="margin-top:12px;display:block">Run a sample day</button>'+'<div class="note" style="margin-top:9px">The sample is eight invented events. Nothing on these screens is computed from anything but what you load here.</div></div>')+
   (done.length?'<section class="card"><div class="lab">Worked today</div><table><tbody>'+done.slice(0,15).map(q=>'<tr><td style="width:120px">'+esc(q.id)+'</td><td>'+esc(q.t)+'</td><td style="width:90px">'+(q.ref?esc(q.ref):'Gap')+'</td></tr>').join('')+'</tbody></table></section>':'')+
@@ -1641,7 +1674,7 @@ WIRE.queue=()=>{
       const c=splitCols(l); const id=c.length>1?c[0]:('EV-'+String(S.queue.length+added+1).padStart(3,'0'));
       const t=c.length>1?c.slice(1).join(' ').trim():l;
       const m=match(t);
-      S.queue.unshift({id:id,t:t,ref:m?m.rule.ref:null,act:m?m.rule.d:holding('n','n'),who:m?(/customer/i.test(m.rule.d)?'Customer':'4PL'):'Raise as gap',done:false});
+      S.queue.unshift({id:id,t:t,ref:m?m.rule.ref:null,why:m?m.terms.join(', '):'',act:m?m.rule.d:holding('n','n'),who:m?(/customer/i.test(m.rule.d)?'Customer':'4PL'):'Raise as gap',done:false});
       added++;
     });
     const kept=Math.min(S.queue.length,1000),dropped=Math.max(0,S.queue.length-1000);
@@ -2379,7 +2412,7 @@ WIRE.transit=()=>{
     const st=trState(s);
     const t='Announced disruption and a later arrival: '+s.origin+' to '+s.dest+' now arriving '+trAdjusted(s)+', '+st.t.toLowerCase()+' against the required date. Re-route or hold.';
     const m=match(t);
-    S.queue.unshift({id:s.ref,t:t,ref:m?m.rule.ref:null,act:m?m.rule.d:holding('y','n'),
+    S.queue.unshift({id:s.ref,t:t,ref:m?m.rule.ref:null,why:m?m.terms.join(', '):'',act:m?m.rule.d:holding('y','n'),
       who:m?(/customer/i.test(m.rule.d)?'Customer':'4PL'):'Raise as gap',done:false});
     S.sample=false;save();render();});
   const ra=$('rradd');
@@ -2819,7 +2852,7 @@ WIRE.docs=()=>{
     r.checks.filter(c=>c.s==='fail').forEach(c=>{
       const t='Document discrepancy on '+(r.h.inv||'the invoice')+': '+c.n.toLowerCase()+' \u2014 '+String(c.d).replace(/<[^>]*>/g,'');
       const m=match(t);
-      S.queue.unshift({id:ref,t:t,ref:m?m.rule.ref:null,act:m?m.rule.d:holding('n','n'),
+      S.queue.unshift({id:ref,t:t,ref:m?m.rule.ref:null,why:m?m.terms.join(', '):'',act:m?m.rule.d:holding('n','n'),
         who:m?(/customer/i.test(m.rule.d)?'Customer':'4PL'):'Raise as gap',done:false});
       n++;
     });
@@ -3063,7 +3096,7 @@ function evRun(src){
     const t=c.length>1?c.slice(1).join(' ').trim():l.trim();
     if(!t)return;
     const m=match(t);
-    S.queue.unshift({id:id||'\u2014',t:t,ref:m?m.rule.ref:null,act:m?m.rule.d:holding('n','n'),
+    S.queue.unshift({id:id||'\u2014',t:t,ref:m?m.rule.ref:null,why:m?m.terms.join(', '):'',act:m?m.rule.d:holding('n','n'),
       who:m?(/customer/i.test(m.rule.d)?'Customer':'4PL'):'Raise as gap',done:false});
     added++;
   });
