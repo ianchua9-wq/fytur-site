@@ -410,7 +410,7 @@ const DECISIONS=[
  diff:"Judgement"}
 ];
 const LS='fytur-ct-v1';
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},in:{log:[]},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
 if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
@@ -434,6 +434,8 @@ if(!Array.isArray(S.inv.paid))S.inv.paid=[];
 if(!S.act||typeof S.act!=='object')S.act={manual:[],meta:{}};
 if(!Array.isArray(S.act.manual))S.act.manual=[];
 if(!S.act.meta||typeof S.act.meta!=='object')S.act.meta={};
+if(!S.in||typeof S.in!=='object')S.in={log:[]};
+if(!Array.isArray(S.in.log))S.in.log=[];
 if(!S.rev||typeof S.rev!=='object')S.rev={snaps:[]};
 if(!Array.isArray(S.rev.snaps))S.rev.snaps=[];
 if(!S.inv.cfg)S.inv.cfg={codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6};
@@ -441,6 +443,9 @@ const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 function applyTheme(){document.body.classList.toggle('lite',S.lite===true);}
 
 const $=id=>document.getElementById(id);
+const sayTo=(id,m)=>{const e=$(id);if(e)e.textContent=m;};
+const valOf=(id,src)=>String(src!=null?src:(($(id)||{}).value||'')).trim();
+
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const norm=t=>(' '+String(t).toLowerCase().replace(/[^a-z0-9]+/g,' ')+' ').replace(/\s+/g,' ');
 const money=n=>(n<0?'-':'')+'USD '+Math.abs(Math.round(n)).toLocaleString('en-US');
@@ -480,6 +485,7 @@ function bookCost(ref,cause,party,amount,recoverable){
 }
 const SCREENS=[
  {k:'command',n:'Live',pill:null},
+ {k:'intake',n:'Intake',pill:null},
  {k:'board',n:'Board',pill:null},
  {k:'review',n:'Review',pill:null},
  {k:'actions',n:'Actions',pill:null},
@@ -503,7 +509,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, flow:0, board:0, review:0, actions:(typeof actDerived==='function'?actDerived().length+(S.act.manual||[]).filter(m=>!m.done).length:0), booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, flow:0, intake:0, board:0, review:0, actions:(typeof actDerived==='function'?actDerived().length+(S.act.manual||[]).filter(m=>!m.done).length:0), booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -1129,14 +1135,7 @@ WIRE.cost=()=>{
    "PKG-LAX | Carrier C | 2410 | 12 | *","PKG-LAX | Carrier B | 2090 | 12"].join('\n');};
   $('cclear').onclick=()=>{costRows=[];render();};
   $('crun').onclick=()=>{
-    const rows=[];
-    parseLines($('cin').value).forEach(l=>{
-      const c=splitCols(l); if(c.length<3)return;
-      const rate=parseFloat(c[2]); if(isNaN(rate))return;
-      rows.push({lane:c[0],carrier:c[1],rate:rate,vol:parseFloat(c[3])||0,cur:/\*/.test(c.slice(4).join(' '))});
-    });
-    if(!rows.length){$('csay').textContent='Needs lines of lane, carrier and rate.';return;}
-    costRows=rows;render();
+    if(csRun())render();
   };
 };
 
@@ -1413,17 +1412,17 @@ WIRE.invoice=()=>{
   document.querySelectorAll('[data-rec]').forEach(b=>b.onclick=()=>{
     const p2=S.inv.paid[+b.dataset.rec];if(!p2)return;p2.back=today();save();render();});
 };
-function invRun(){
-  const txt=$('invin').value.trim();$('invsay').textContent='';
-  if(txt.length<12){$('invsay').textContent='Paste an invoice first, or load the sample.';return;}
+function invRun(src){
+  const txt=valOf('invin',src);sayTo('invsay','');
+  if(txt.length<12){sayTo('invsay','Paste an invoice first, or load the sample.');return;}
   const p=parseCSV(txt,400);
-  if(!p||p.rows.length<2){$('invsay').textContent='That does not read as a table. A header row and at least one line are needed.';return;}
+  if(!p||p.rows.length<2){sayTo('invsay','That does not read as a table. A header row and at least one line are needed.');return;}
   const head=p.rows[0].map(x=>String(x||'').trim()),map={};
   INF.forEach(d=>{map[d[0]]=guessCol(head,d[2]);});
   const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
   const lines=p.rows.slice(1).map(r=>({inv:g(r,'inv'),ref:g(r,'ref'),lane:g(r,'lane'),code:g(r,'code'),
     desc:g(r,'desc'),qty:num(g(r,'qty')),amt:num(g(r,'amt')),ccy:g(r,'ccy')})).filter(r=>r.code||r.amt!=null);
-  if(!lines.length){$('invsay').textContent='No invoice lines read from that file.';return;}
+  if(!lines.length){sayTo('invsay','No invoice lines read from that file.');return;}
   S.inv.lines=lines;save();render();
 }
 
@@ -1518,18 +1517,18 @@ WIRE.close=()=>{
       detFree:parseInt($('clta').value,10)||0,detRate:parseFloat($('cltr').value)||0};
     save();render();};
 };
-function clRun(){
-  const txt=$('clin').value.trim();$('clsay').textContent='';
-  if(txt.length<12){$('clsay').textContent='Paste a close-out list first, or load the sample.';return;}
+function clRun(src){
+  const txt=valOf('clin',src);sayTo('clsay','');
+  if(txt.length<12){sayTo('clsay','Paste a close-out list first, or load the sample.');return;}
   const p=parseCSV(txt,400);
-  if(!p||p.rows.length<2){$('clsay').textContent='That does not read as a table. A header row and at least one shipment are needed.';return;}
+  if(!p||p.rows.length<2){sayTo('clsay','That does not read as a table. A header row and at least one shipment are needed.');return;}
   const head=p.rows[0].map(x=>String(x||'').trim()),map={};
   CLF.forEach(d=>{map[d[0]]=guessCol(head,d[2]);});
-  if(map.ref<0){$('clsay').textContent='A reference column is needed.';return;}
+  if(map.ref<0){sayTo('clsay','A reference column is needed.');return;}
   const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
   const rows=p.rows.slice(1).map(r=>({ref:g(r,'ref'),mode:g(r,'mode'),disch:g(r,'disch'),cleared:g(r,'cleared'),
     gate:g(r,'gate'),leg:g(r,'leg'),deliv:g(r,'deliv'),pod:g(r,'pod'),empty:g(r,'empty')})).filter(r=>r.ref);
-  if(!rows.length){$('clsay').textContent='No shipments read from that file.';return;}
+  if(!rows.length){sayTo('clsay','No shipments read from that file.');return;}
   S.cl.rows=rows;save();render();
 }
 
@@ -1657,19 +1656,19 @@ WIRE.transit=()=>{
     save();render();};
   document.querySelectorAll('[data-ordel]').forEach(b=>b.onclick=()=>{S.tr.opts.splice(+b.dataset.ordel,1);save();render();});
 };
-function trRun(){
-  const txt=$('trin').value.trim();$('trsay').textContent='';
-  if(txt.length<12){$('trsay').textContent='Paste a transit list first, or load the sample.';return;}
+function trRun(src){
+  const txt=valOf('trin',src);sayTo('trsay','');
+  if(txt.length<12){sayTo('trsay','Paste a transit list first, or load the sample.');return;}
   const p=parseCSV(txt,400);
-  if(!p||p.rows.length<2){$('trsay').textContent='That does not read as a table. A header row and at least one shipment are needed.';return;}
+  if(!p||p.rows.length<2){sayTo('trsay','That does not read as a table. A header row and at least one shipment are needed.');return;}
   const head=p.rows[0].map(x=>String(x||'').trim()),map={};
   TRF.forEach(d=>{map[d[0]]=guessCol(head,d[2]);});
-  if(map.ref<0){$('trsay').textContent='A reference column is needed.';return;}
+  if(map.ref<0){sayTo('trsay','A reference column is needed.');return;}
   const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
   const rows=p.rows.slice(1).map(r=>({ref:g(r,'ref'),mode:g(r,'mode'),origin:g(r,'origin'),dest:g(r,'dest'),
     vessel:g(r,'vessel'),etd:g(r,'etd'),promised:g(r,'promised'),eta:g(r,'eta'),need:g(r,'need'),adj:0,why:''}))
     .filter(r=>r.ref);
-  if(!rows.length){$('trsay').textContent='No shipments read from that file.';return;}
+  if(!rows.length){sayTo('trsay','No shipments read from that file.');return;}
   S.tr.rows=rows;save();render();
 }
 
@@ -1918,19 +1917,19 @@ WIRE.alloc=()=>{
   $('alclear').onclick=()=>{S.al.rows=[];save();render();};
   $('alrun').onclick=alRun;
 };
-function alRun(){
-  const txt=$('alin').value.trim();$('alsay').textContent='';
-  if(txt.length<12){$('alsay').textContent='Paste an allocation table first, or load the sample.';return;}
+function alRun(src){
+  const txt=valOf('alin',src);sayTo('alsay','');
+  if(txt.length<12){sayTo('alsay','Paste an allocation table first, or load the sample.');return;}
   const p=parseCSV(txt,400);
-  if(!p||p.rows.length<2){$('alsay').textContent='That does not read as a table. A header row and at least one lane are needed.';return;}
+  if(!p||p.rows.length<2){sayTo('alsay','That does not read as a table. A header row and at least one lane are needed.');return;}
   const head=p.rows[0].map(x=>String(x||'').trim()),map={};
   ALF.forEach(d=>{map[d[0]]=guessCol(head,d[2]);});
-  if(map.lane<0||map.booked<0){$('alsay').textContent='A lane column and a booked column are needed at the least.';return;}
+  if(map.lane<0||map.booked<0){sayTo('alsay','A lane column and a booked column are needed at the least.');return;}
   const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
   const rows=p.rows.slice(1).map(r=>({lane:g(r,'lane'),carrier:g(r,'carrier')||'\u2014',party:g(r,'party'),
     alloc:num(g(r,'alloc'))||0,plan:num(g(r,'plan'))||0,booked:num(g(r,'booked'))||0,
     rate:num(g(r,'rate')),hrs:num(g(r,'hrs'))})).filter(r=>r.lane);
-  if(!rows.length){$('alsay').textContent='No lanes read from that file.';return;}
+  if(!rows.length){sayTo('alsay','No lanes read from that file.');return;}
   S.al.rows=rows;save();render();
 }
 
@@ -2068,11 +2067,11 @@ WIRE.docs=()=>{
   setS('dcsample');setS('dcsample2');
   $('dcclear').onclick=()=>{dcResult=null;const i=$('dcin');if(i)i.value='';render();};
   $('dcpick').onclick=()=>$('dcfile').click();
-  $('dcfile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;readAnyFile(f).then(t=>{$('dcin').value=t;dcRun();}).catch(er=>{$('dcsay').textContent=er.message;});};
+  $('dcfile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;readAnyFile(f).then(t=>{$('dcin').value=t;dcRun();}).catch(er=>{sayTo('dcsay',er.message);});};
   const dz=$('dcdrop');
   if(dz){['dragenter','dragover'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.add('over');}));
    ['dragleave','drop'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.remove('over');}));
-   dz.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(!f)return;readAnyFile(f).then(t=>{$('dcin').value=t;dcRun();}).catch(er=>{$('dcsay').textContent=er.message;});});}
+   dz.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(!f)return;readAnyFile(f).then(t=>{$('dcin').value=t;dcRun();}).catch(er=>{sayTo('dcsay',er.message);});});}
   $('dcrun').onclick=dcRun;
   const rb=$('dcraise');
   if(rb)rb.onclick=()=>{
@@ -2089,16 +2088,16 @@ WIRE.docs=()=>{
     S.sample=false;save();render();
   };
 };
-function dcRun(){
-  const txt=$('dcin').value.trim();
-  $('dcsay').textContent='';
-  if(txt.length<12){$('dcsay').textContent='Paste a document first, or load the sample.';return;}
+function dcRun(src){
+  const txt=valOf('dcin',src);
+  sayTo('dcsay','');
+  if(txt.length<12){sayTo('dcsay','Paste a document first, or load the sample.');return;}
   const p=parseCSV(txt,400);
-  if(!p||p.rows.length<2){$('dcsay').textContent='That does not read as a table. A header row and at least one line are needed.';return;}
+  if(!p||p.rows.length<2){sayTo('dcsay','That does not read as a table. A header row and at least one line are needed.');return;}
   dcHead=p.rows[0].map(h=>String(h||'').trim());dcRows=p.rows.slice(1);
   const map={};DOCF.forEach(d=>{map[d[0]]=guessCol(dcHead,d[2]);});
   const res=dcVerify(map);
-  if(!res){$('dcsay').textContent='Those columns came back empty.';return;}
+  if(!res){sayTo('dcsay','Those columns came back empty.');return;}
   dcResult=res;render();
 }
 
@@ -2183,7 +2182,7 @@ function bkBuild(map,tier){
     const missing=REQ.filter(k=>!f[k]).map(k=>(BKF.find(d=>d[0]===k)||[,k])[1].toLowerCase());
     made.push({f:f,tier:tier,missing:missing});
   });
-  if(!made.length){$('bksay').textContent='Those columns came back empty. Pick different ones.';return false;}
+  if(!made.length){sayTo('bksay','Those columns came back empty. Pick different ones.');return false;}
   S.bk.list=made.concat(S.bk.list).slice(0,300);
   const held=made.filter(b=>b.missing.length).length;
   if(held)S.gaps.open+=held;
@@ -2194,20 +2193,20 @@ WIRE.booking=()=>{
   setSample('bksample');setSample('bksample2');
   $('bkclear').onclick=()=>{S.bk.list=[];save();render();};
   $('bkpick').onclick=()=>$('bkfile').click();
-  $('bkfile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;readAnyFile(f).then(t=>{$('bkin').value=t;bkRead();}).catch(er=>{$('bksay').textContent=er.message;});};
+  $('bkfile').onchange=e=>{const f=e.target.files&&e.target.files[0];if(!f)return;readAnyFile(f).then(t=>{$('bkin').value=t;bkRead();}).catch(er=>{sayTo('bksay',er.message);});};
   const dz=$('bkdrop');
   if(dz){['dragenter','dragover'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.add('over');}));
    ['dragleave','drop'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.remove('over');}));
-   dz.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(!f)return;readAnyFile(f).then(t=>{$('bkin').value=t;bkRead();}).catch(er=>{$('bksay').textContent=er.message;});});}
+   dz.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(!f)return;readAnyFile(f).then(t=>{$('bkin').value=t;bkRead();}).catch(er=>{sayTo('bksay',er.message);});});}
   $('bkread').onclick=bkRead;
   document.querySelectorAll('[data-tdel]').forEach(b=>b.onclick=()=>{delete S.bk.tmpl[b.dataset.tdel];save();render();});
 };
-function bkRead(){
-  const txt=$('bkin').value.trim();
-  $('bksay').textContent='';
-  if(txt.length<12){$('bksay').textContent='Paste a booking file first, or load the sample.';return;}
+function bkRead(src){
+  const txt=valOf('bkin',src);
+  sayTo('bksay','');
+  if(txt.length<12){sayTo('bksay','Paste a booking file first, or load the sample.');return;}
   const p=parseCSV(txt,400);
-  if(!p||p.rows.length<2){$('bksay').textContent='That does not read as a table. A header row and at least one booking are needed.';return;}
+  if(!p||p.rows.length<2){sayTo('bksay','That does not read as a table. A header row and at least one booking are needed.');return;}
   bkHead=p.rows[0].map(h=>String(h||'').trim());bkRows=p.rows.slice(1);bkTrunc=p.truncated;
   bkFp=bkFingerprint(bkHead);
   const t=S.bk.tmpl[bkFp];
@@ -2237,11 +2236,145 @@ function bkShowMap(){
   $('bkgo').onclick=()=>bkBuild(readMap(),3);
   $('bksavet').onclick=()=>{
     const n=$('bktname').value.trim();
-    if(!n){$('bksay').textContent='Give the template a name first.';return;}
+    if(!n){sayTo('bksay','Give the template a name first.');return;}
     const m=readMap();S.bk.tmpl[bkFp]={name:n,map:m};
     bkBuild(m,2);
   };
 }
+
+/* ---------- ONE PLACE TO PUT A FILE ---------- */
+function csRun(src){
+  const rows=[];
+  parseLines(valOf('cin',src)).forEach(l=>{
+    const c=splitCols(l);if(c.length<3)return;
+    const rate=parseFloat(c[2]);if(isNaN(rate))return;
+    rows.push({lane:c[0],carrier:c[1],rate:rate,vol:parseFloat(c[3])||0,cur:/\*/.test(c.slice(4).join(' '))});
+  });
+  if(!rows.length){sayTo('csay','Needs lines of lane, carrier and rate.');return 0;}
+  costRows=rows;return rows.length;
+}
+function evRun(src){
+  const txt=valOf('qin',src);
+  const p=parseCSV(txt,400);
+  let lines=[];
+  if(p&&p.rows.length>1){
+    const head=p.rows[0].map(x=>String(x||'').trim());
+    const ri=guessCol(head,[/\bref(erence)?\b/i,/shipment/i,/container/i,/\bawb\b/i]);
+    const ei=guessCol(head,[/latest\s*event/i,/\bevent\b/i,/exception/i,/status/i,/remark/i,/description/i,/comment/i]);
+    if(ei>=0)lines=p.rows.slice(1).map(r=>String(ri>=0?r[ri]||'':'')+' | '+String(r[ei]||'')).filter(l=>l.replace(/[|\s]/g,'').length);
+  }
+  if(!lines.length)lines=parseLines(txt);
+  let added=0;
+  lines.forEach(l=>{
+    const c=splitCols(l);
+    const id=c.length>1?c[0]:('EV-'+String(S.queue.length+added+1).padStart(3,'0'));
+    const t=c.length>1?c.slice(1).join(' ').trim():l.trim();
+    if(!t)return;
+    const m=match(t);
+    S.queue.unshift({id:id||'\u2014',t:t,ref:m?m.rule.ref:null,act:m?m.rule.d:holding('n','n'),
+      who:m?(/customer/i.test(m.rule.d)?'Customer':'4PL'):'Raise as gap',done:false});
+    added++;
+  });
+  if(added)S.sample=false;
+  return added;
+}
+const SCHEMAS=[
+ {k:'booking',n:'Booking file',screen:'booking',go:'#booking',
+  sig:[/cargo\s*ready|\bcrd\b/i,/consignee/i,/shipper|consignor/i],
+  fields:BKF.map(d=>[d[0],d[1],d[3]]),run:t=>{const b=bkRead(t);return (S.bk.list||[]).length;}},
+ {k:'docs',n:'Commercial invoice and packing list',screen:'documents',go:'#docs',
+  sig:[/\bhs\s*code\b|\bhts\b/i,/unit\s*price/i,/net\s*weight/i],
+  fields:DOCF.map(d=>[d[0],d[1],d[2]]),run:t=>{dcRun(t);return dcResult?dcResult.rows.length:0;}},
+ {k:'alloc',n:'Allocation table',screen:'allocation',go:'#alloc',
+  sig:[/allocation|\bmqc\b|committed\s*volume/i,/booked|lifted/i],
+  fields:ALF.map(d=>[d[0],d[1],d[2]]),run:t=>{alRun(t);return (S.al.rows||[]).length;}},
+ {k:'transit',n:'Shipments in transit',screen:'main leg',go:'#transit',
+  sig:[/promised|required\s*on\s*site|line\s*stop/i,/\beta\b/i,/\betd\b|departed|sailed/i],
+  fields:TRF.map(d=>[d[0],d[1],d[2]]),run:t=>{trRun(t);return (S.tr.rows||[]).length;}},
+ {k:'close',n:'Close-out list',screen:'close-out',go:'#close',
+  sig:[/empty|de\s*hire/i,/gate\s*out|gated/i,/proof\s*of\s*delivery|\bpod\b/i],
+  fields:CLF.map(d=>[d[0],d[1],d[2]]),run:t=>{clRun(t);return (S.cl.rows||[]).length;}},
+ {k:'invoice',n:'Freight invoice',screen:'invoice',go:'#invoice',
+  sig:[/charge\s*code/i,/invoice\s*(no|number)/i,/\bamount\b/i],
+  fields:INF.map(d=>[d[0],d[1],d[2]]),run:t=>{invRun(t);return (S.inv.lines||[]).length;}},
+ {k:'rates',n:'Rate table',screen:'savings',go:'#cost',
+  sig:[/\brate\b|\bprice\b/i,/volume|\bteu\b|\bfeu\b/i,/lane|origin|\bpol\b/i],
+  fields:[['lane','Lane',[/\blane\b/i,/origin/i,/\bpol\b/i]],['carrier','Carrier',[/carrier/i,/forwarder/i]],
+          ['rate','Rate',[/\brate\b/i,/price/i,/\busd\b/i]],['vol','Volume',[/volume/i,/\bteu\b/i,/\bfeu\b/i]]],
+  run:t=>csRun(t)},
+ {k:'events',n:'Shipment status or exception report',screen:'events',go:'#queue',
+  sig:[/exception|latest\s*event|\bevent\b|remark|status|description/i],
+  fields:[['ref','Reference',[/\bref(erence)?\b/i,/shipment/i,/container/i]],
+          ['event','Event or status',[/\bevent\b/i,/exception/i,/status/i,/remark/i,/description/i]]],
+  run:t=>evRun(t)}
+];
+function classify(head){
+  return SCHEMAS.map(s=>{
+    const hit=f=>head.some(x=>f.some(re=>re.test(x)));
+    const matched=s.fields.filter(f=>hit(f[2]));
+    const sigs=s.sig.filter(re=>head.some(x=>re.test(x))).length;
+    return {s:s,score:sigs*2+matched.length/Math.max(1,s.fields.length),sigs:sigs,
+            matched:matched.map(f=>f[1]),missing:s.fields.filter(f=>!hit(f[2])).map(f=>f[1])};
+  }).sort((a,b)=>b.score-a.score);
+}
+VIEW.intake=()=>{
+  const log=S.in.log||[];
+  return head('Put the file here and nothing else','Intake',
+    'One place for every file. The tower reads the header row, says what it thinks the file is and how sure it is, then loads it into the screen that handles it.')+
+  '<section class="card"><div class="lab">Drop anything</div>'+
+  '<div class="drop" id="indrop" style="padding:28px 18px">'+
+  '<input type="file" id="infile" accept=".csv,.tsv,.txt,.xlsx" multiple style="display:none">'+
+  '<button class="btn" id="inpick">Choose files</button>'+
+  '<span class="say">or drag them here. Several at once is fine. Comma separated, tab separated, text or Excel. Everything is read in this browser and nothing is uploaded.</span></div>'+
+  '<div class="btnrow"><button class="btn sec" id="inclear">Clear the record</button><span class="err" id="insay"></span></div></section>'+
+  (!log.length?'<div class="empty">Nothing read yet. Drop a file above and the tower will tell you what it found before it does anything with it.</div>'
+   :log.map(e=>'<section class="card"><div class="lab">'+esc(e.name)+'</div>'+
+     '<div class="row3" style="margin-top:10px">'+
+     '<div class="tile"><div class="lab">Read as</div><div class="n" style="font-size:19px">'+esc(e.as)+'</div><div class="d">'+esc(e.conf)+'</div></div>'+
+     '<div class="tile"><div class="lab">Rows</div><div class="n">'+e.rows+'</div><div class="d">'+e.cols+' columns</div></div>'+
+     '<div class="tile"><div class="lab">Loaded</div><div class="n">'+(e.loaded||0)+'</div><div class="d">into '+esc(e.screen)+'</div></div></div>'+
+     '<p class="say" style="margin-top:12px"><b>Columns recognised:</b> '+(e.matched.length?esc(e.matched.join(', ')):'none')+'</p>'+
+     (e.missing.length?'<p class="say" style="margin-top:6px"><b>Expected but not found:</b> '+esc(e.missing.join(', '))+'</p>':'')+
+     '<p class="say" style="margin-top:6px"><b>Header row as it came:</b> <span class="say">'+esc(e.head.join(' \u00b7 '))+'</span></p>'+
+     (e.alt?'<p class="note" style="margin-top:10px">Second best reading was '+esc(e.alt)+'. If that is what this file really is, open that screen and upload it there.</p>':'')+
+     '<div class="btnrow"><a class="btn sec" href="'+e.go+'">Open '+esc(e.screen)+'</a></div></section>').join(''))+
+  '<section class="card"><div class="lab">What it recognises</div>'+
+  '<table style="margin-top:8px"><thead><tr><th>Kind of file</th><th>What gives it away</th><th>Where it goes</th></tr></thead><tbody>'+
+  SCHEMAS.map(s=>'<tr><td><b>'+esc(s.n)+'</b></td><td class="say">'+esc(s.fields.slice(0,4).map(f=>f[1]).join(', '))+'</td><td class="say">'+esc(s.screen)+'</td></tr>').join('')+
+  '</tbody></table>'+
+  '<p class="note" style="margin-top:12px">Nothing is guessed from the file name, because a file name is whatever somebody typed. The header row is the evidence. Where two readings are close the tower says so rather than quietly picking one.</p></section>';
+};
+WIRE.intake=()=>{
+  const take=files=>{
+    sayTo('insay','');
+    const next=i=>{
+      if(i>=files.length){save();render();return;}
+      const f=files[i];
+      readAnyFile(f).then(text=>{
+        const p=parseCSV(text,600);
+        if(!p||p.rows.length<2){S.in.log.unshift({name:f.name,as:'Not a table',conf:'no header row found',rows:0,cols:0,matched:[],missing:[],head:[],screen:'nowhere',go:'#intake',loaded:0});return next(i+1);}
+        const hd=p.rows[0].map(x=>String(x||'').trim());
+        const r=classify(hd),best=r[0],second=r[1];
+        const sure=best.sigs>=2?'confident':best.sigs===1?'likely':'a guess';
+        const close=second&&(best.score-second.score)<0.6;
+        let loaded=0;
+        try{loaded=best.s.run(text)||0;}catch(e){loaded=0;}
+        S.in.log.unshift({name:f.name,as:best.s.n,conf:sure+(close?', and close':''),rows:p.rows.length-1,cols:hd.length,
+          matched:best.matched,missing:best.missing,head:hd.slice(0,12),screen:best.s.screen,go:best.s.go,loaded:loaded,
+          alt:close?second.s.n:''});
+        next(i+1);
+      }).catch(e=>{sayTo('insay',f.name+': '+(e.message||'could not be read'));next(i+1);});
+    };
+    next(0);
+  };
+  $('inpick').onclick=()=>$('infile').click();
+  $('infile').onchange=e=>{if(e.target.files&&e.target.files.length)take(Array.from(e.target.files));};
+  $('inclear').onclick=()=>{S.in.log=[];save();render();};
+  const dz=$('indrop');
+  if(dz){['dragenter','dragover'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.add('over');}));
+   ['dragleave','drop'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.remove('over');}));
+   dz.addEventListener('drop',e=>{if(e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files.length)take(Array.from(e.dataTransfer.files));});}
+};
 
 /* ---------- BOARD VIEW ---------- */
 const MATURITY=[
