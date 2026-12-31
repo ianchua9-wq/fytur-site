@@ -775,7 +775,7 @@ VIEW.ledger=()=>{
   return head('Every exception has a price','Cost','Cost booked against cause and party as it happens, so the next negotiation opens with a number rather than an impression.')+
   tiles([['Booked',money(tot)],['Recoverable',money(rec)],['Entries',S.ledger.length]])+
   '<section class="card"><div class="lab">Book a cost</div>'+
-  '<div class="row3" style="margin-top:9px"><input id="lref" placeholder="Shipment ref"><input id="lcause" placeholder="Cause, e.g. supplier document delay"><input id="lparty" placeholder="Party, e.g. Supplier"><input id="lamt" placeholder="Amount USD" inputmode="decimal"></div>'+
+  '<div class="row3" style="margin-top:9px"><input id="lref" list="lrefs" placeholder="Shipment ref"><datalist id="lrefs">'+(S.queue||[]).map(q=>'<option value="'+esc(q.id)+'">').join('')+'</datalist><input id="lcause" placeholder="Cause, e.g. supplier document delay"><input id="lparty" placeholder="Party, e.g. Supplier"><input id="lamt" placeholder="Amount USD" inputmode="decimal"></div>'+
   '<div class="btnrow"><label class="say"><input type="checkbox" id="lrec" style="width:auto;margin-right:6px">Recoverable</label><button class="btn" id="ladd">Book it</button><span class="err" id="lsay"></span></div></section>'+
   (S.ledger.length?
    '<div class="row3"><section class="card" style="flex:1;min-width:280px"><div class="lab">By cause</div><div style="margin-top:10px">'+
@@ -860,7 +860,7 @@ WIRE.gaps=()=>{
     S.gaps.events++;
     if(m){
       S.gaps.matched++;S.gaps.log.unshift({ok:true,ref:m.rule.ref,t:short});
-      gOut='<section class="verdict"><div class="vhead g"><span class="badge g">Covered</span><div><div class="vtitle">'+esc(m.rule.t)+'</div><div class="vmeta">'+esc(m.rule.ref)+' · matched on '+m.score+' signals</div></div></div><div class="vbody">'+
+      gOut='<section class="verdict"><div class="vhead g"><span class="badge g">Covered</span><div><div class="vtitle">'+esc(m.rule.t)+'</div><div class="vmeta">'+esc(m.rule.ref)+' · matched on '+m.score+' signals'+(stageOfRule(m.rule.ref)?' · stage: '+esc(stageOfRule(m.rule.ref)):'')+'</div></div></div><div class="vbody">'+
       '<div class="cols"><div><div class="lab">What the rule says to do</div><div class="v">'+esc(m.rule.d)+'</div></div><div><div class="lab">Escalate when</div><div class="v">'+esc(m.rule.e)+'</div></div></div>'+
       '<div class="box"><div class="lab">Recorded, and who is told</div><div style="margin-top:6px;font-size:13.5px;line-height:1.6">'+esc(m.rule.r)+'</div></div>'+
       '<div class="box"><div class="lab">The stack that applies</div>'+ladder(steps)+'</div>'+
@@ -877,7 +877,7 @@ WIRE.gaps=()=>{
         d:"Where "+tr.charAt(0).toLowerCase()+tr.slice(1)+", "+body,
         e:gSafety==='y'?"Always":gMoney==='y'?"Every occurrence, before any cost is incurred":"Where it recurs in the same market or lane",
         r:"The event, the action taken, who was told and when, and the gap this rule closed",own:true};
-      gOut='<section class="verdict"><div class="vhead a"><span class="badge a">Gap</span><div><div class="vtitle">'+esc(short)+'</div><div class="vmeta">No rule covers this · raised '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+'</div></div></div><div class="vbody">'+
+      gOut='<section class="verdict"><div class="vhead a"><span class="badge a">Gap</span><div><div class="vtitle">'+esc(short)+'</div><div class="vmeta">No rule covers this · raised '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+(stageOfText(t)?' · stage: '+esc(stageOfText(t)):' · and it sits on no stage either')+'</div></div></div><div class="vbody">'+
       '<div class="cols"><div><div class="lab">What the agent does meanwhile</div><div class="v">'+esc(holding(gMoney,gSafety))+'</div></div>'+
       '<div><div class="lab">Why a finding, not a decision</div><div class="v">Step 0 found nothing, so step 10 applies. The output is a gap against the SOP plus a reversible holding action, never an improvised call.</div></div></div>'+
       '<div class="box"><div class="lab">The stack that applies</div>'+ladder(steps)+'</div>'+
@@ -1245,6 +1245,10 @@ VIEW.pitch=()=>{
   '<section class="card"><div class="lab">From this session, not from a brochure</div>'+
   tiles([['Rules in force',16+g.adopted.length],['Events checked',g.events],['Coverage',pct===null?'–':pct+'%'],['Decisions called',S.dec.calls.length]])+
   '<p class="note" style="margin-top:12px">These numbers come from what you have done in this page. An empty set is an empty set: the screen does not invent a demo.</p></section>'+
+  '<section class="card"><div class="lab">Who is behind this</div>'+
+  '<p style="font-size:15px;line-height:1.65;margin:9px 0 0;max-width:46em">Ian Chua. Nineteen years in APAC supply chain, specialising in 4PL, LLP and control tower operations, from the provider side.</p>'+
+  '<p class="say" style="margin-top:11px;line-height:1.75;max-width:52em">In practice that has meant regional control tower operations across 22 markets, multi-LSP orchestration across ocean, air and road, governance frameworks and KPI structures agreed with shippers before go-live, cost-to-serve analysis and commercial model design, and taking over programmes that were already in trouble.</p>'+
+  '<p class="say" style="margin-top:11px;line-height:1.75;max-width:52em">This tool is built from that experience and from nothing else. No employer\u2019s system, no client\u2019s data, no one else\u2019s methodology. Every rule here was written from scratch, and every number on these screens comes from what you load into your own browser.</p></section>'+
   '<section class="card"><div class="lab">The honest limits</div><p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">There is no carrier feed. Events arrive by paste or by mailbox, which is what a first client can actually supply. Matching is literal keyword work and reports a near miss as a gap rather than forcing it into the closest rule. Risk and maritime are watchlists kept by hand. None of that stops the tower running; all of it is cheaper to fix once a real operation is behind it.</p></section>';
 };
 render();
