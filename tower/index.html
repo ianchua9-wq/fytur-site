@@ -1103,6 +1103,81 @@ VIEW.command=()=>{
 /* ---------- THE CASE ---------- */
 
 /* ---------- CHAIN ---------- */
+const MILESTONES={
+'Inbound raw material':[
+ ['Purchase order issued',['purchase order issued','po issued','order placed']],
+ ['Order acknowledged by supplier',['order acknowledged','po acknowledged','supplier confirmed']],
+ ['Inbound despatch advice received',['asn','despatch advice','advance ship notice']],
+ ['Inbound goods receipted',['goods receipt','inbound receipted','grn']]],
+'Manufacturing':[
+ ['Production order released',['production order','works order released']],
+ ['Production started',['production started','line started']],
+ ['Production completed',['production complete','manufacturing complete']],
+ ['Quality released',['quality released','qc released','batch released']]],
+'Planning':[
+ ['Demand plan published',['demand plan','forecast published']],
+ ['Supply plan confirmed',['supply plan','replenishment plan']],
+ ['Transport plan created',['transport plan','load plan','routing guide applied']],
+ ['Booking requested',['booking requested','booking placed']]],
+'Cargo ready':[
+ ['Cargo ready date confirmed',['cargo ready','crd confirmed','ex works ready']],
+ ['Packing list issued',['packing list']],
+ ['Commercial invoice issued',['commercial invoice']],
+ ['Export document set complete',['export documents','document set complete']]],
+'Pick up':[
+ ['Booking confirmed by carrier',['booking confirmed','space confirmed']],
+ ['Equipment released',['equipment released','empty release','container released']],
+ ['Empty equipment collected',['empty picked up','empty collected']],
+ ['Vehicle arrived at origin',['vehicle arrived','truck arrived at origin','driver arrived']],
+ ['Cargo collected at origin',['cargo collected','picked up at origin','loaded at shipper']]],
+'Pre-leg':[
+ ['Arrived at origin terminal or CFS',['gate in','arrived at terminal','received at cfs']],
+ ['Received at origin warehouse',['received at origin warehouse','origin receipt']],
+ ['Export declaration submitted',['export declaration','export filing']],
+ ['Export customs cleared',['export cleared','export customs cleared']],
+ ['Loaded on vessel or flight',['loaded on board','loaded on vessel','uplifted','on board']]],
+'Main leg':[
+ ['Departed origin',['departed','atd','vessel departed','flight departed','sailed']],
+ ['Estimated arrival revised',['eta revised','eta change','eta updated','revised eta']],
+ ['Discharged at transhipment',['transhipment discharge','transshipment discharged']],
+ ['Loaded at transhipment',['transhipment load','transshipment loaded','connected']],
+ ['Arrived at destination',['arrived at destination','ata','vessel arrived','flight arrived']]],
+'Post-leg':[
+ ['Discharged at destination',['discharged','offloaded','unloaded from vessel']],
+ ['Import declaration submitted',['import declaration','import filing','entry submitted']],
+ ['Import customs cleared',['import cleared','customs cleared','released by customs']],
+ ['Available for collection',['available for pick','available for collection','free time starts']],
+ ['Gated out of terminal',['gate out','gated out','collected from terminal']],
+ ['Empty equipment returned',['empty returned','container returned','detention ends']]],
+'Delivery':[
+ ['Delivery slot booked',['delivery slot','inbound slot booked','appointment booked']],
+ ['Out for delivery',['out for delivery','on the road for delivery']],
+ ['Delivered',['delivered','delivery completed']],
+ ['Proof of delivery received',['proof of delivery','pod received','signed pod']],
+ ['Delivery attempt failed',['attempted','no access','delivery failed','refused']]],
+'Payment':[
+ ['Invoice received',['invoice received','freight invoice']],
+ ['Invoice matched to shipment',['invoice matched','three way match','reconciled']],
+ ['Charge disputed',['charge disputed','invoice disputed','dispute raised']],
+ ['Dispute resolved',['dispute resolved','credit note']],
+ ['Invoice paid',['invoice paid','payment released','settled']]]
+};
+function msCount(st){const m=MILESTONES[st];return m?m.length:0;}
+function stageOfText(t){
+  const s=norm(t||'');
+  for(const st in MILESTONES){
+    for(const row of MILESTONES[st]){
+      for(const k of row[1]){ if(s.includes(k)) return st; }
+    }
+  }
+  return null;
+}
+function stageCounts(){
+  const c={};const q=S.queue||[];
+  q.forEach(x=>{const st=stageOfText((x.t||'')+' '+(x.id||''));if(st)c[st]=(c[st]||0)+1;});
+  return c;
+}
+
 const CHAIN=[
  {s:'Inbound raw material',w:'The buyer\u2019s supply planner',a:'What makes a late inbound an exception the tower is told about, and the tolerance that triggers it.',r:[],q:'Who tells the tower when inbound slips, and how many days late is late?'},
  {s:'Manufacturing',w:'The plant scheduler',a:'When a schedule change reaches the tower, and in what form.',r:[],q:'When the line re-sequences, who tells the tower, and before or after the booking is made?'},
@@ -1124,15 +1199,17 @@ VIEW.chain=()=>{
   const covered=CHAIN.filter(c=>c.r.length>=2).length;
   const thin=CHAIN.filter(c=>c.r.length===1).length;
   const blank=CHAIN.filter(c=>!c.r.length).length;
+  const sc=stageCounts();const live=Object.keys(sc).length>0;
   const band=(c)=>!c.r.length?'<span class="badge a">Blank</span>':(c.r.length===1?'<span class="badge n">Thin</span>':'<span class="badge g">Covered</span>');
   return head('From raw material to payment','Chain',
     'The ten stages of the customer\u2019s own chain, and whether anything written down governs each one. Execution screens cover the transport window only. Governance has to cover all of it.')+
-  tiles([['Stages covered',covered],['Thin or blank',thin+blank],['Stage rules mapped',(new Set([].concat.apply([],CHAIN.map(c=>c.r)))).size+' of 13']])+
+  tiles([['Stages covered',covered],['Thin or blank',thin+blank],['Milestones defined',Object.keys(MILESTONES).reduce((a,k)=>a+MILESTONES[k].length,0)]])+
   '<section class="card"><div class="lab">Stage by stage</div>'+
-  '<table style="margin-top:8px"><thead><tr><th>Stage</th><th>Who decides</th><th>The agreement that must exist</th><th>Rules</th><th></th></tr></thead><tbody>'+
+  '<table style="margin-top:8px"><thead><tr><th>Stage</th><th>Who decides</th><th>The agreement that must exist</th><th class="num">Milestones</th><th>Rules</th><th></th>'+(live?'<th class="num">In queue</th>':'')+'</tr></thead><tbody>'+
   CHAIN.map(c=>'<tr><td><b>'+esc(c.s)+'</b></td><td>'+esc(c.w)+'</td><td>'+esc(c.a)+'</td>'+
+    '<td class="num">'+msCount(c.s)+'</td>'+
     '<td>'+(c.r.length?c.r.map(r=>'<span class="badge b">'+esc(r)+'</span>').join(' '):'<span class="say">none</span>')+'</td>'+
-    '<td>'+band(c)+'</td></tr>').join('')+'</tbody></table>'+
+    '<td>'+band(c)+'</td>'+(live?'<td class="num">'+(sc[c.s]?'<b>'+sc[c.s]+'</b>':'0')+'</td>':'')+'</tr>').join('')+'</tbody></table>'+
   '<p class="note" style="margin-top:12px">A stage with no rule is not a stage without problems. It is a stage where the tower has nothing to check an event against, so every event there becomes a phone call.</p></section>'+
   '<section class="card"><div class="lab">Ask these before the first event arrives</div>'+
   '<table style="margin-top:8px"><thead><tr><th>Stage</th><th>The question</th></tr></thead><tbody>'+
@@ -1142,7 +1219,12 @@ VIEW.chain=()=>{
   '<section class="card"><div class="lab">Runs across every stage</div>'+
   '<table style="margin-top:8px"><thead><tr><th>Rule</th><th>What it governs</th></tr></thead><tbody>'+
   CROSS.map(c=>'<tr><td><span class="badge b">'+esc(c.r)+'</span></td><td>'+esc(c.t)+'</td></tr>').join('')+'</tbody></table>'+
-  '<p class="note" style="margin-top:12px">These three are not stage rules. They govern the engagement itself, and they are the ones that decide whether the other thirteen are ever applied.</p></section>';
+  '<p class="note" style="margin-top:12px">These three are not stage rules. They govern the engagement itself, and they are the ones that decide whether the other thirteen are ever applied.</p></section>'+
+  '<section class="card"><div class="lab">Milestones by stage</div>'+
+  '<table style="margin-top:8px"><thead><tr><th>Stage</th><th>Milestones the tower can recognise</th></tr></thead><tbody>'+
+  Object.keys(MILESTONES).map(st=>'<tr><td><b>'+esc(st)+'</b></td><td>'+MILESTONES[st].map(m=>esc(m[0])).join(' &middot; ')+'</td></tr>').join('')+
+  '</tbody></table>'+
+  '<p class="note" style="margin-top:12px">Standard taxonomy, not a client\u2019s configuration. An event whose text matches one of these is placed on its stage automatically, which is how the In queue column fills.</p></section>';
 };
 
 VIEW.pitch=()=>{
