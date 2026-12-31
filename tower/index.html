@@ -347,7 +347,7 @@ const STEPS = [
  {n:10,s:"Where nothing covers it, the output is not a decision. It is a gap raised against the SOP or the RACI, plus whatever reversible action keeps the options open in the meantime."},
  {n:11,s:"After acting, test the SOP against what happened. An exception the SOP did not anticipate is a gap in the SOP, and the gap gets closed."},
  {n:12,s:"Then price it. Check whether the event carries a commercial impact and carry it into the next contract negotiation."},
- {n:13,s:"The 4PL owns execution. The customer owns every parameter and every cost. Thresholds, tolerances and budgets are theirs to set, never the tower's to choose."},
+ {n:13,s:"The tower owns execution. The customer owns every parameter and every cost. Thresholds, tolerances and budgets are theirs to set, never the tower's to choose."},
  {n:14,s:"Safety overrides cost authority. Where the goods, people or the vessel are at risk, the tower stops first and informs after."}
 ];
 const DECISIONS=[
@@ -582,7 +582,7 @@ function histTick(){
   const now=Date.now(),ent={on:today(),ts:now,sig:sig,k:kpiNum(),ev:S.queue.length,
     risk:Math.round((S.dd||[]).reduce((a,r)=>a+r.exp,0))};
   /* several changes inside the same hour are one moment, not several */
-  if(last&&last.on===ent.on&&now-(last.ts||0)<3600000)S.hist[0]=ent;
+  if(last&&last.on===ent.on&&now-(last.ts||0)<900000)S.hist[0]=ent;
   else S.hist.unshift(ent);
   S.hist=S.hist.slice(0,60);
 }
@@ -1802,7 +1802,7 @@ WIRE.queue=()=>{
       {d:day(-1),ref:'SG-OC-44990',cause:'Customs classification query',party:'Supplier',amt:4200,rec:true},
       {d:day(-1),ref:'PH-OC-21004',cause:'Detention beyond free time',party:'Carrier',amt:9850,rec:false},
       {d:day(-2),ref:'TH-AR-10233',cause:'Temperature excursion, re-test',party:'Supplier',amt:3100,rec:true},
-      {d:day(-2),ref:'MY-OC-44877',cause:'Re-route around port strike',party:'4PL',amt:16400,rec:false},
+      {d:day(-2),ref:'MY-OC-44877',cause:'Re-route around port strike',party:'The tower',amt:16400,rec:false},
       {d:day(-3),ref:'VN-OC-55010',cause:'Cover freight on short shipment',party:'Supplier',amt:7300,rec:true},
       {d:day(-4),ref:'CN-RL-40221',cause:'Rail cancellation, road substitution',party:'Carrier',amt:5600,rec:true}];
     if(!S.dd.length)S.dd=[
@@ -1909,7 +1909,7 @@ WIRE.queue=()=>{
       const c=splitCols(l); const id=c.length>1?c[0]:('EV-'+String(S.queue.length+added+1).padStart(3,'0'));
       const t=c.length>1?c.slice(1).join(' ').trim():l;
       const m=match(t);
-      S.queue.unshift({id:id,t:t,ref:m?m.rule.ref:null,why:m?m.terms.join(', '):'',act:m?m.rule.d:holding('n','n'),who:m?(/customer/i.test(m.rule.d)?'Customer':'4PL'):'Raise as gap',done:false});
+      S.queue.unshift({id:id,t:t,ref:m?m.rule.ref:null,why:m?m.terms.join(', '):'',act:m?m.rule.d:holding('n','n'),who:m?(/customer/i.test(m.rule.d)?'Customer':'The tower'):'Raise as gap',done:false});
       added++;
     });
     const kept=Math.min(S.queue.length,1000),dropped=Math.max(0,S.queue.length-1000);
@@ -2474,9 +2474,9 @@ VIEW.invoice=()=>{
     '<div class="row3" style="margin-top:12px"><div class="tile"><div class="lab">Admin fee earned</div><div class="n">'+money(fee)+'</div></div>'+
     '<div class="tile"><div class="lab">Cost of carrying it</div><div class="n">'+money(carry)+'</div></div>'+
     '<div class="tile"><div class="lab">Net</div><div class="n" style="color:'+(fee-carry>=0?'var(--green)':'var(--amber)')+'">'+money(fee-carry)+'</div></div></div>'+
-    '<p class="note" style="margin-top:12px">Paying on the customer\u2019s behalf is a working capital product wearing a logistics coat. The fee is quoted as a percentage of spend and the cost is a function of days outstanding, so the margin is decided by recovery speed and not by the rate card. At '+cfg.fee+'% against '+cfg.coc+'% cost of capital, the fee is eaten at roughly '+Math.round(cfg.fee/ (cfg.coc/365) )+' days outstanding. Past that the 4PL is lending money at a loss and calling it admin.</p></section>':'')+
+    '<p class="note" style="margin-top:12px">Paying on the customer\u2019s behalf is a working capital product wearing a logistics coat. The fee is quoted as a percentage of spend and the cost is a function of days outstanding, so the margin is decided by recovery speed and not by the rate card. At '+cfg.fee+'% against '+cfg.coc+'% cost of capital, the fee is eaten at roughly '+Math.round(cfg.fee/ (cfg.coc/365) )+' days outstanding. Past that the tower is lending money at a loss and calling it admin.</p></section>':'')+
   '<section class="card"><div class="lab">The order that matters</div>'+
-  '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">Audit gates payment. A 4PL that pays first and audits afterwards has turned itself into the counterparty for every billing error on the account, and recovery against a carrier after settlement is slow where it is possible at all. Pay the lines that passed, raise the rest, and keep the two numbers separate on the face of the invoice.</p>'+
+  '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">Audit gates payment. A tower that pays first and audits afterwards has turned itself into the counterparty for every billing error on the account, and recovery against a carrier after settlement is slow where it is possible at all. Pay the lines that passed, raise the rest, and keep the two numbers separate on the face of the invoice.</p>'+
   '<p class="note" style="margin-top:12px">Rule E-18 now covers a disputed invoice: hold the line, pay what passed, raise it with whoever issued it. What no rule can supply is the limit. How long a hold may run before it escalates is a number only the agreement sets, and until it does the default above holds.</p></section>';
 };
 WIRE.invoice=()=>{
@@ -2737,7 +2737,7 @@ WIRE.transit=()=>{
     const t='Announced disruption and a later arrival: '+s.origin+' to '+s.dest+' now arriving '+trAdjusted(s)+', '+st.t.toLowerCase()+' against the required date. Re-route or hold.';
     const m=match(t);
     S.queue.unshift({id:s.ref,t:t,ref:m?m.rule.ref:null,why:m?m.terms.join(', '):'',act:m?m.rule.d:holding('y','n'),
-      who:m?(/customer/i.test(m.rule.d)?'Customer':'4PL'):'Raise as gap',done:false});
+      who:m?(/customer/i.test(m.rule.d)?'Customer':'The tower'):'Raise as gap',done:false});
     S.sample=false;save();render();});
   const ra=$('rradd');
   if(ra)ra.onclick=()=>{
@@ -2798,7 +2798,7 @@ const KPIS=[
   ['Equipment released on time','empty available against the agreed date',null,null],
   ['Vessel or flight departed to schedule','actual departure against the booked departure',null,null],
   ['Transit achieved against quoted','actual transit against the transit sold',null,null]]],
- ['tower','4PL','What the tower controls. Freight rate is deliberately not here, and that is the point.',[
+ ['tower','The tower','What the tower controls. Freight rate is deliberately not here, and that is the point.',[
   ['Rule coverage','events the ruleset already covered, so nobody improvised','cov','%'],
   ['Exceptions closed','events worked against events received','worked','%'],
   ['Gaps raised and still open','an uncovered event that has not produced a rule yet','gapsOpen','n'],
@@ -2833,7 +2833,7 @@ VIEW.kpi=()=>{
   '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">A measure with no agreed basis is not a measure. It is two numbers waiting for a meeting. Each side arrives with its own figure, the review is spent reconciling rather than deciding, and the programme is judged on whichever number the loudest party brought. Agreeing the basis before go-live costs an afternoon. Agreeing it afterwards costs the contract.</p>'+
   '<p class="note" style="margin-top:12px">'+(nAgreed<all.length?(all.length-nAgreed)+' of these have no agreed basis. Each one is a gap: put it through the Gaps screen and the tower drafts the rule that names the source of truth and the owner.':'Every measure here has an agreed basis. That is rarer than it sounds.')+'</p></section>'+
   '<section class="card"><div class="lab">What the tower is not measured on</div>'+
-  '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">Freight rate movement is absent from the 4PL scorecard on purpose. Rates move further in a quarter than a control tower saves in a year, so in a falling market the programme looks brilliant and in a rising one it looks like overhead, and neither reading has anything to do with how well it was run. What the tower controls is decision latency and coverage. Those are the numbers above.</p></section>';
+  '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">Freight rate movement is absent from the tower&#39;s scorecard on purpose. Rates move further in a quarter than a control tower saves in a year, so in a falling market the programme looks brilliant and in a rising one it looks like overhead, and neither reading has anything to do with how well it was run. What the tower controls is decision latency and coverage. Those are the numbers above.</p></section>';
 };
 WIRE.kpi=()=>{
   document.querySelectorAll('[data-kpi]').forEach(c=>c.onchange=()=>{
@@ -3177,7 +3177,7 @@ WIRE.docs=()=>{
       const t='Document discrepancy on '+(r.h.inv||'the invoice')+': '+c.n.toLowerCase()+' \u2014 '+String(c.d).replace(/<[^>]*>/g,'');
       const m=match(t);
       S.queue.unshift({id:ref,t:t,ref:m?m.rule.ref:null,why:m?m.terms.join(', '):'',act:m?m.rule.d:holding('n','n'),
-        who:m?(/customer/i.test(m.rule.d)?'Customer':'4PL'):'Raise as gap',done:false});
+        who:m?(/customer/i.test(m.rule.d)?'Customer':'The tower'):'Raise as gap',done:false});
       n++;
     });
     S.sample=false;save();render();
@@ -3421,7 +3421,7 @@ function evRun(src){
     if(!t)return;
     const m=match(t);
     S.queue.unshift({id:id||'\u2014',t:t,ref:m?m.rule.ref:null,why:m?m.terms.join(', '):'',act:m?m.rule.d:holding('n','n'),
-      who:m?(/customer/i.test(m.rule.d)?'Customer':'4PL'):'Raise as gap',done:false});
+      who:m?(/customer/i.test(m.rule.d)?'Customer':'The tower'):'Raise as gap',done:false});
     added++;
   });
   if(added)S.sample=false;
