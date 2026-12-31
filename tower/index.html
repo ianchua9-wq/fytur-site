@@ -240,7 +240,10 @@ const RULES = [
  {ref:"E-13",t:"Customer contacts the tower directly",k:["contacted directly","emailed directly","direct approach","bypassed the channel","agreed channel","went around","directly","planner","bypass","bypassed"],d:"Escalate the approach, re-route it to the agreed channel, then test whether the procedure needs updating.",e:"On every direct approach, not only once bypassing becomes repeated",r:"The escalation, the action taken, and any gap found"},
  {ref:"E-14",t:"Exception resolved locally without reporting",k:["resolved locally","not reported","local market resolved","closed locally","did not report","market team","without reporting","local record"],d:"Close against the local record and log the reporting gap.",e:"Recurring in the same market",r:"Gap raised at the market review"},
  {ref:"E-15",t:"Demurrage or detention clock started",k:["demurrage","detention","free time","dwell time","clock started"],d:"Identify the cause and act on the fastest route to release. Confirm before letting the clock run.",e:"Free time close to expiry as the tariff or service contract defines it",r:"Clock, daily rate and options sent to the customer"},
- {ref:"E-16",t:"Premium freight or mode change requested",k:["premium freight","mode change","air freight","expedite","uplift","air uplift"],d:"Cost the options against the committed date. No cost is incurred without approval.",e:"Every request, unless the agreement sets a budget for one to sit under",r:"Cost and justification recorded; customer informed either way"}
+ {ref:"E-16",t:"Premium freight or mode change requested",k:["premium freight","mode change","air freight","expedite","uplift","air uplift"],d:"Cost the options against the committed date. No cost is incurred without approval.",e:"Every request, unless the agreement sets a budget for one to sit under",r:"Cost and justification recorded; customer informed either way"},
+ {ref:"E-17",t:"Allocation not honoured, by either side",k:["allocation","mqc","minimum quantity","space commitment","not honoured","shortfall","under-booked","committed volume","nominated volume"],d:"Verify the position against the contracted allocation and against the customer's own plan, state which side missed, and send it with the renewal date in view. The tower reports the gap; it does not renegotiate the rate.",e:"Either side is more than ten per cent off in a measured period",r:"The position by lane, which side missed, and the period measured"},
+ {ref:"E-18",t:"Freight invoice disputed",k:["invoice","billing","billed","overcharge","charge code","disputed","freight audit","credit note","rebill","duplicate charge"],d:"Hold the disputed line and pay only the lines that passed audit. Raise the dispute with the party that issued it. A disputed line is never settled quietly to keep an account calm.",e:"Any line held, and again where the hold passes the limit the agreement names",r:"The line, both figures, the basis of the dispute, and what was paid"},
+ {ref:"E-19",t:"Empty equipment not returned",k:["empty","not returned","de-hire","dehire","equipment return","detention running","container outstanding","empty outstanding"],d:"Identify who holds the equipment and the fastest route to return it. Detention runs against the customer until the box is back, so confirm before letting the clock run.",e:"Free time close to expiry as the tariff or service contract defines it",r:"The container, the days outstanding, who holds it, and the action taken"}
 ];
 
 const STEPS = [
@@ -479,17 +482,16 @@ const SCREENS=[
  {k:'close',n:'Close-out',pill:null},
  {k:'invoice',n:'Invoice',pill:null},
  {k:'queue',n:'Events',pill:null},
- {k:'decisions',n:'Decisions',pill:null},
+ {k:'decisions',n:'Calibration',pill:null},
  {k:'gaps',n:'Gaps',pill:null},
  {k:'ledger',n:'Cost',pill:null},
- {k:'risk',n:'Risk',pill:null},
- {k:'maritime',n:'Market',pill:null},
+ {k:'risk',n:'Risk and market',pill:null},
  {k:'dd',n:'Demurrage',pill:null},
  {k:'cost',n:'Savings',pill:null},
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:(S.queue.length?Math.max(0,DECISIONS.length-S.dec.i):0), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, maritime:S.mar.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -512,7 +514,7 @@ function csvCell(v,d){const s=String(v==null?'':v).replace(/[\r\n\t]+/g,' ');ret
 function csv(rows,sep){const d=sep||',';return rows.map(r=>r.map(v=>csvCell(v,d)).join(d)).join('\r\n');}
 function today(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function dayLog(sep){
-  const rows=[['Control tower log',today()],['Rules in force',16+S.gaps.adopted.length],['Events in record',S.queue.length],[]];
+  const rows=[['Control tower log',today()],['Rules in force',RULES.length+S.gaps.adopted.length],['Events in record',S.queue.length],[]];
   rows.push(['EVENTS']);
   rows.push(['Ref','Event','Rule cited','Action taken','Decides','Status']);
   if(!S.queue.length)rows.push(['(none)']);
@@ -861,7 +863,7 @@ VIEW.gaps=()=>{
   const g=S.gaps,pct=g.events?Math.round(g.matched/g.events*100):null;
   return head('Events no rule covered','Gaps','The agent holds the reversible action and raises the gap. It does not improvise.')+
   tiles([['Coverage',pct===null?'–':pct+'%',g.events?g.matched+' of '+g.events+' matched a rule':'no events yet'],
-         ['Rules in force',g.adopted.length?('16 → '+(16+g.adopted.length)):'16',g.adopted.length?g.adopted.length+' adopted from a real event':'16 at start'],
+         ['Rules in force',g.adopted.length?(RULES.length+' → '+(RULES.length+g.adopted.length)):String(RULES.length),g.adopted.length?g.adopted.length+' adopted from a real event':RULES.length+' at start'],
          ['Open gaps',g.open,'raised and not yet closed']])+
   '<section class="card"><div class="lab">Log an event</div>'+
   '<textarea id="gev" placeholder="What happened. One or two sentences, as an operator would write it." style="font-family:inherit;font-size:14px"></textarea>'+
@@ -895,7 +897,7 @@ WIRE.gaps=()=>{
       gPending=null;
     }else{
       S.gaps.open++;S.gaps.log.unshift({ok:false,ref:'GAP',t:short});
-      const ref='E-'+String(16+S.gaps.adopted.length+1).padStart(2,'0');
+      const ref='E-'+String(RULES.length+S.gaps.adopted.length+1).padStart(2,'0');
       const trg=t.replace(/\s+/g,' ').replace(/\.$/,'');const tr=trg.length>120?trg.slice(0,117)+'…':trg;
       const body=gSafety==='y'?"the tower stops further movement and secures the evidence before any cost question is raised, informs the customer and the quality contact the same day, and records the decision and its basis.":
         gMoney==='y'?"the tower costs every compliant option, sends them to the customer with the cost of each and a decision deadline, takes only the action that is reversible under either answer in the meantime, and records what was sent and when.":
@@ -927,9 +929,9 @@ VIEW.decisions=()=>{
   if(S.dec.i>=DECISIONS.length){
     const a=S.dec.calls.filter(c=>c.verdict==='Agree').length,n=S.dec.calls.length;
     const rows=S.dec.calls.map(c=>c.id+'\t'+c.choice+'\t'+c.agent+'\t'+c.verdict).join('\n');
-    return head('Queue complete','Twelve calls made','')+
+    return head('Calibration complete','Twelve calls made','')+
     '<section class="card">'+tiles([['Agreed',a+' / '+n],['Overturned',n-a],['Agreement',(n?Math.round(a/n*100):0)+'%']])+
-    '<p class="say" style="margin-top:14px">This is the number that says whether the ruleset reproduces your judgement. Below it, the calls as rows to paste into the corpus.</p>'+
+    '<p class="say" style="margin-top:14px">This is the number that says whether the ruleset reproduces your judgement. Below it, the calls as rows to paste into the decision corpus.</p>'+
     '<pre class="out" id="drows">'+esc(rows)+'</pre>'+
     '<div class="btnrow"><button class="btn" id="dcopy">Copy rows</button><button class="btn sec" id="dagain">Start over</button><span class="say" id="dsaid"></span></div></section>';
   }
@@ -937,7 +939,8 @@ VIEW.decisions=()=>{
   const card=o=>{const rec=!sRec&&d.agent.includes(o.l);
     return '<div class="opt'+(rec?' rec':'')+'"><div><span class="badge '+(rec?'b':'n')+'">'+(rec?'Agent recommends':'Option '+o.l)+'</span><div class="n">'+esc(o.t)+'</div></div><div class="cost">'+esc(o.n)+'</div><div class="d">'+esc(o.d)+'</div><button data-c="'+o.l+'">Approve</button></div>';};
   return head(d.id+' · '+d.dom+' · '+d.ref,d.title,'',
-    '<div class="tile" style="flex:none;background:var(--amberbg);border-color:var(--amberln)"><div class="lab" style="color:var(--amber)">In queue</div><div class="n" style="color:var(--amber)">'+(DECISIONS.length-S.dec.i)+'</div><div class="d" style="color:var(--amber)">'+S.dec.i+' of '+DECISIONS.length+' called</div></div>')+
+    '<div class="tile" style="flex:none;background:var(--amberbg);border-color:var(--amberln)"><div class="lab" style="color:var(--amber)">To grade</div><div class="n" style="color:var(--amber)">'+(DECISIONS.length-S.dec.i)+'</div><div class="d" style="color:var(--amber)">'+S.dec.i+' of '+DECISIONS.length+' graded</div></div>')+
+  '<p class="note" style="margin:0 0 14px">An invented case, not a shipment in your queue. Call it as you would, and the tower records whether the ruleset would have called it the same way.</p>'+
   '<p class="lede">'+esc(d.sc)+' <b>'+esc(d.dp)+'</b></p>'+
   '<section class="card" style="display:flex;gap:26px;flex-wrap:wrap"><div style="flex:1;min-width:250px"><div class="lab">Why you are seeing this</div><div style="font-size:13px;margin-top:6px;line-height:1.55">'+esc(d.why)+'</div></div>'+
   '<div style="flex:1;min-width:250px"><div class="lab">What the agent has already done</div><div style="font-size:13px;margin-top:6px;line-height:1.8;color:var(--mute)">'+d.did.map((x,n)=>'<span style="color:var(--faint);font-variant-numeric:tabular-nums;margin-right:8px">'+clock(n)+'</span>'+esc(x)).join('<br>')+'</div></div></section>'+
@@ -948,7 +951,7 @@ VIEW.decisions=()=>{
   '<div style="font-size:12.5px;color:var(--mute);margin-top:4px;line-height:1.55">'+esc(sRec?d.rec:'Send the options with the cost of each and a decision deadline. Nothing is committed until they answer.')+'</div></div>'+
   '<button class="btn'+(sRec?'':' sec')+'" data-c="surface">Surface</button></section>'+
   (sRec?'':'<section class="card"><div class="lab">The agent\'s call</div><div style="font-size:13px;margin-top:6px;line-height:1.55">'+esc(d.rec)+'</div></section>')+
-  '<p class="note">The tower does not choose. It makes the choice cheap to make — options costed and put in front of the person whose money it is.</p>';
+  '<p class="note">The tower does not choose. It makes the choice cheap to make — options costed and put in front of the person whose money it is. Grading these twelve is how you find out whether it would choose the way you do, before a client does.</p>';
 };
 WIRE.decisions=()=>{
   if(S.dec.i>=DECISIONS.length){
@@ -1023,9 +1026,10 @@ VIEW.risk=()=>{
    withExp.map((r,i)=>'<tr><td><b>'+esc(r.where)+'</b></td><td>'+esc(r.what)+'</td><td>'+esc(r.start)+'</td><td class="num">'+(r.days<0?'<span class="say">passed</span>':'<b'+(r.days<=7?' style="color:var(--amber)"':'')+'>'+r.days+'</b>')+'</td>'+
    '<td class="num">'+(r.hits?'<span class="badge a">'+r.hits+'</span>':'0')+'</td><td><button class="btn sec" data-rdel="'+i+'">Remove</button></td></tr>').join('')+'</tbody></table>'+
    '<p class="note" style="margin-top:12px">Rule 1 decides what happens next. Re-routing is a cost event, so the exposure list and the options go to the customer with a decision deadline; the tower does not re-route on its own authority.</p></section>'
-   :'<div class="empty">Nothing on watch. Add an announced event and the lanes it touches.</div>');
+   :'<div class="empty">Nothing on watch. Add an announced event and the lanes it touches.</div>')+mktBody();
 };
 WIRE.risk=()=>{
+  mktWire();
   $('rclear').onclick=()=>{S.risk=[];save();render();};
   $('radd').onclick=()=>{
     const w=$('rwhere').value.trim(),t=$('rwhat').value.trim(),d=$('rdate').value;
@@ -1036,12 +1040,10 @@ WIRE.risk=()=>{
 };
 
 /* ---------- MARITIME INSIGHTS ---------- */
-VIEW.maritime=()=>{
+function mktBody(){
   const rows=S.mar.map(r=>Object.assign({},r,{ch:r.prev?((r.val-r.prev)/r.prev*100):0}));
-  const up=rows.filter(r=>r.ch>0).length;
-  return head('The market behind the rate','Market','Indices and benchmarks entered by hand. A live feed is an integration; what matters first is that the number sits beside the lane it explains.')+
-  tiles([['Tracked',rows.length],['Rising',up],['Falling',rows.length-up]])+
-  '<section class="card"><div class="lab">Add a reading</div>'+
+  return '<section class="card"><div class="lab">The market behind the rate</div>'+
+  '<p class="say" style="margin-top:6px;max-width:52em">Indices and benchmarks entered by hand. A live feed is an integration; what matters first is that the number sits beside the lane it explains.</p>'+
   '<div class="row3" style="margin-top:9px"><input id="mname" placeholder="Index or lane, e.g. SCFI composite"><input id="mval" placeholder="This week" inputmode="decimal"><input id="mprev" placeholder="Last week" inputmode="decimal"><input id="mnote" placeholder="Note, optional"></div>'+
   '<div class="btnrow"><button class="btn" id="madd">Add</button><button class="btn sec" id="mclear">Clear</button><span class="err" id="msay"></span></div></section>'+
   (rows.length?'<section class="card"><div class="lab">Readings</div><table style="margin-top:8px"><thead><tr><th>Index</th><th class="num">This week</th><th class="num">Last week</th><th class="num">Change</th><th>Note</th><th></th></tr></thead><tbody>'+
@@ -1049,9 +1051,9 @@ VIEW.maritime=()=>{
    '<td class="num">'+(r.prev?'<b style="color:'+(r.ch>0?'var(--amber)':'var(--green)')+'">'+(r.ch>0?'+':'')+r.ch.toFixed(1)+'%</b>':'—')+'</td><td>'+esc(r.note||'')+'</td>'+
    '<td><button class="btn sec" data-mdel="'+i+'">Remove</button></td></tr>').join('')+'</tbody></table>'+
    '<p class="note" style="margin-top:12px">A rising index is not a reason to act. It is the context a rate conversation needs, and the reason a cost saving found today may not survive the next contract round.</p></section>'
-   :'<div class="empty">No readings yet.</div>');
-};
-WIRE.maritime=()=>{
+   :'<p class="say" style="margin-top:10px">No readings yet.</p></section>');
+}
+function mktWire(){
   $('mclear').onclick=()=>{S.mar=[];save();render();};
   $('madd').onclick=()=>{
     const n=$('mname').value.trim(),v=parseFloat($('mval').value),p=parseFloat($('mprev').value);
@@ -1082,7 +1084,8 @@ VIEW.command=()=>{
   const live=[];
   if(c.queue)live.push([c.queue+' event'+(c.queue===1?'':'s')+' open in the queue','Sorted by what closes first',0]);
   if(c.gaps)live.push([c.gaps+' gap'+(c.gaps===1?'':'s')+' raised and not closed','No rule covers these. Nothing was improvised',0]);
-  if(c.decisions)live.push([c.decisions+' decision'+(c.decisions===1?'':'s')+' waiting on a call','The agent has costed the options',0]);
+  const cal=Math.max(0,DECISIONS.length-S.dec.i);
+  if(cal)live.push([cal+' calibration case'+(cal===1?'':'s')+' not yet graded','Invented cases. Grading them says whether the ruleset matches your judgement',0]);
   if(exposure>0)live.push([money(exposure)+' of demurrage exposure running','Free time is counting down',0]);
   if(urgent)live.push([urgent+' watchlist event'+(urgent===1?'':'s')+' inside seven days','Hand-kept entries',0]);
   const notClosed=(S.cl.rows||[]).filter(s=>!clState(s).closed).length;
@@ -1116,7 +1119,7 @@ VIEW.command=()=>{
    '<div class="herostats">'+
    '<div class="hs"><div class="n">'+c.queue+'</div><div class="d">open in queue</div></div>'+
    '<div class="hs"><div class="n" style="color:'+(c.gaps?'var(--amber)':'inherit')+'">'+c.gaps+'</div><div class="d">gaps open</div></div>'+
-   '<div class="hs"><div class="n">'+(S.queue.length?c.decisions:0)+'</div><div class="d">'+(S.queue.length?'decisions waiting':Math.max(0,DECISIONS.length-S.dec.i)+' worked examples, not a live queue')+'</div></div>'+
+   '<div class="hs"><div class="n">'+Math.max(0,DECISIONS.length-S.dec.i)+'</div><div class="d">cases left to calibrate</div></div>'+
    '<div class="hs"><div class="n">'+(n?Math.round(a/n*100)+'%':'\u2013')+'</div><div class="d">agreed with agent</div></div>'+
    '</div></section>'+
   '<section class="card"><div class="lab">The day\'s triage</div>'+
@@ -1256,7 +1259,7 @@ VIEW.invoice=()=>{
     '<p class="note" style="margin-top:12px">Paying on the customer\u2019s behalf is a working capital product wearing a logistics coat. The fee is quoted as a percentage of spend and the cost is a function of days outstanding, so the margin is decided by recovery speed and not by the rate card. At '+cfg.fee+'% against '+cfg.coc+'% cost of capital, the fee is eaten at roughly '+Math.round(cfg.fee/ (cfg.coc/365) )+' days outstanding. Past that the 4PL is lending money at a loss and calling it admin.</p></section>':'')+
   '<section class="card"><div class="lab">The order that matters</div>'+
   '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">Audit gates payment. A 4PL that pays first and audits afterwards has turned itself into the counterparty for every billing error on the account, and recovery against a carrier after settlement is slow where it is possible at all. Pay the lines that passed, raise the rest, and keep the two numbers separate on the face of the invoice.</p>'+
-  '<p class="note" style="margin-top:12px">None of the sixteen rules covers a disputed invoice: not who raises it, not who may hold payment, and not how long a hold may run. That is the payment stage on the Chain screen, still blank, and it is the one that decides whether this product makes money.</p></section>';
+  '<p class="note" style="margin-top:12px">Rule E-18 now covers a disputed invoice: hold the line, pay what passed, raise it with whoever issued it. What no rule can supply is the limit. How long a hold may run before it escalates is a number only the agreement sets, and until it does the default above holds.</p></section>';
 };
 WIRE.invoice=()=>{
   const setS=id=>{const b=$(id);if(b)b.onclick=()=>{$('invin').value=invSample();invRun();};};
@@ -1369,7 +1372,7 @@ VIEW.close=()=>{
   '<tr><td><b>Ocean</b></td><td>Proof of delivery received and the empty returned.</td><td>Detention keeps running after delivery, and nobody is watching because the cargo arrived.</td></tr>'+
   '<tr><td><b>Air</b></td><td>Proof of delivery received.</td><td>There is no empty to return, so an unsigned POD is the only thing left open, and an unsigned POD is not evidence of delivery.</td></tr>'+
   '</tbody></table>'+
-  '<p class="note" style="margin-top:12px">Rule E-08 already says an unsigned proof of delivery is not evidence of delivery and that a trace runs to the last independent scan before any claim opens. None of the sixteen rules says who is accountable for the empty coming back, which is the next gap worth closing.</p></section>';
+  '<p class="note" style="margin-top:12px">Rule E-08 already says an unsigned proof of delivery is not evidence of delivery and that a trace runs to the last independent scan before any claim opens. Rule E-19 now covers the empty: find who holds it and the fastest route back, and confirm before letting detention run.</p></section>';
 };
 WIRE.close=()=>{
   const setS=id=>{const b=$(id);if(b)b.onclick=()=>{$('clin').value=clSample();clRun();};};
@@ -1771,7 +1774,7 @@ VIEW.alloc=()=>{
   '<tr><td><b>What happens when the allocation is full?</b></td><td>Spot, forwarder, or wait. All three cost something, so under rule 1 it is the customer\u2019s call, and it needs a standing answer before the week it happens.</td></tr>'+
   '<tr><td><b>Who carries the shortfall when the customer misses its own commitment?</b></td><td>The rate is renegotiated against whoever is in the room, which is rarely the function that under-booked.</td></tr>'+
   '</tbody></table>'+
-  '<p class="note" style="margin-top:12px">None of the sixteen rules covers allocation. Put one of these through the Gaps screen and the tower will draft the rule that closes it.</p></section>';
+  '<p class="note" style="margin-top:12px">Rule E-17 now covers allocation in both directions, which is the reporting half. These three questions are the governance half, and no rule can answer them: they name who decides, and that is a line in a contract.</p></section>';
 };
 WIRE.alloc=()=>{
   const setS=id=>{const b=$(id);if(b)b.onclick=()=>{$('alin').value=alSample();alRun();};};
@@ -2191,14 +2194,14 @@ function stageCounts(){
 const CHAIN=[
  {s:'Inbound raw material',w:'The buyer\u2019s supply planner',a:'What makes a late inbound an exception the tower is told about, and the tolerance that triggers it.',r:[],q:'Who tells the tower when inbound slips, and how many days late is late?'},
  {s:'Manufacturing',w:'The plant scheduler',a:'When a schedule change reaches the tower, and in what form.',r:[],q:'When the line re-sequences, who tells the tower, and before or after the booking is made?'},
- {s:'Planning',w:'The demand and supply planner',a:'Whose forecast the tower books freight against, and what happens when two forecasts disagree.',r:[],q:'Which plan is the one the tower books against?'},
+ {s:'Planning',w:'The demand and supply planner',a:'Whose forecast the tower books freight against, what happens when two disagree, and who answers for allocation taken up or missed.',r:['E-17'],q:'Which plan is the one the tower books against?'},
  {s:'Cargo ready',w:'The supplier, confirmed by the planner',a:'What ready means, who confirms it, and what the tower does when ready slips after booking.',r:['E-07'],q:'Who confirms cargo ready, and is their confirmation binding on the booking?'},
  {s:'Pick up',w:'The tower, inside the booking rules',a:'The booking window, and who carries the cost of a missed one.',r:['E-04','E-06'],q:'If a pick-up is missed, whose cost is it before anyone asks?'},
  {s:'Pre-leg',w:'The tower',a:'Cut-off times and who owns each document.',r:['E-04','E-06'],q:'Who owns the document set, and who pays when it is late?'},
  {s:'Main leg',w:'The customer for cost, the tower for recovery',a:'ETA tolerance, and the value above which a cost needs approval.',r:['E-01','E-05','E-06','E-10','E-12','E-16'],q:'What is the approval threshold, and who holds it out of hours?'},
- {s:'Post-leg',w:'The customer for any cost',a:'Free time per the tariff or service contract, and who clears.',r:['E-03','E-15'],q:'Where is free time written down, and who reads the clock?'},
+ {s:'Post-leg',w:'The customer for any cost',a:'Free time per the tariff or service contract, who clears, and who is accountable for the empty going back.',r:['E-03','E-15','E-19'],q:'Where is free time written down, and who reads the clock?'},
  {s:'Delivery',w:'The receiving site',a:'Slot discipline, and what counts as proof of delivery.',r:['E-02','E-08','E-09'],q:'What counts as delivered, and who may say so?'},
- {s:'Payment',w:'The customer\u2019s finance team',a:'What makes a charge disputed, who holds it, and how long a hold may run.',r:[],q:'Who disputes a charge, and does the tower hear about it?'}
+ {s:'Payment',w:'The customer\u2019s finance team',a:'What makes a charge disputed, who holds it, and how long a hold may run.',r:['E-18'],q:'Who disputes a charge, and does the tower hear about it?'}
 ];
 const CROSS=[
  {r:'E-11',t:'Data quality and mass false exceptions'},
@@ -2229,7 +2232,7 @@ VIEW.chain=()=>{
   '<section class="card"><div class="lab">Runs across every stage</div>'+
   '<table style="margin-top:8px"><thead><tr><th>Rule</th><th>What it governs</th></tr></thead><tbody>'+
   CROSS.map(c=>'<tr><td><span class="badge b">'+esc(c.r)+'</span></td><td>'+esc(c.t)+'</td></tr>').join('')+'</tbody></table>'+
-  '<p class="note" style="margin-top:12px">These three are not stage rules. They govern the engagement itself, and they are the ones that decide whether the other thirteen are ever applied.</p></section>'+
+  '<p class="note" style="margin-top:12px">These three are not stage rules. They govern the engagement itself, and they are the ones that decide whether the rest are ever applied.</p></section>'+
   '<section class="card"><div class="lab">Milestones by stage</div>'+
   '<table style="margin-top:8px"><thead><tr><th>Stage</th><th>Milestones the tower can recognise</th></tr></thead><tbody>'+
   Object.keys(MILESTONES).map(st=>'<tr><td><b>'+esc(st)+'</b></td><td>'+MILESTONES[st].map(m=>esc(m[0])).join(' &middot; ')+'</td></tr>').join('')+
@@ -2245,7 +2248,7 @@ VIEW.pitch=()=>{
   '<section class="card" style="flex:1;min-width:250px"><div class="lab">What it does instead</div><div style="font-size:13px;line-height:1.75;margin-top:9px">Checks what was agreed before it reasons.<br>Costs the options and puts them in front of whoever pays.<br>Holds the reversible action while it waits.<br>Raises a gap and drafts the missing rule.<br>Prices the event into the next negotiation.</div></section>'+
   '<section class="card" style="flex:1;min-width:250px"><div class="lab">Why coverage rises</div><div style="font-size:13px;line-height:1.75;margin-top:9px">Every gap produces a candidate rule from a real event. Adopt it and the next occurrence is covered. A platform that only resolves exceptions never closes the thing that caused them.</div></section></div>'+
   '<section class="card"><div class="lab">From this session, not from a brochure</div>'+
-  tiles([['Rules in force',16+g.adopted.length],['Events checked',coverage().seen],['Coverage',pct===null?'–':pct+'%'],['Decisions called',S.dec.calls.length]])+
+  tiles([['Rules in force',RULES.length+g.adopted.length],['Events checked',coverage().seen],['Coverage',pct===null?'–':pct+'%'],['Decisions called',S.dec.calls.length]])+
   '<p class="note" style="margin-top:12px">These numbers come from what you have done in this page. An empty set is an empty set: the screen does not invent a demo.</p></section>'+
   '<section class="card"><div class="lab">Who is behind this</div>'+
   '<p style="font-size:15px;line-height:1.65;margin:9px 0 0;max-width:46em">Ian Chua. Nineteen years in APAC supply chain, specialising in 4PL, LLP and control tower operations, from the provider side.</p>'+
