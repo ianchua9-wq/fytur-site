@@ -409,7 +409,7 @@ const DECISIONS=[
  diff:"Judgement"}
 ];
 const LS='fytur-ct-v1';
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
 if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
@@ -433,6 +433,8 @@ if(!Array.isArray(S.inv.paid))S.inv.paid=[];
 if(!S.act||typeof S.act!=='object')S.act={manual:[],meta:{}};
 if(!Array.isArray(S.act.manual))S.act.manual=[];
 if(!S.act.meta||typeof S.act.meta!=='object')S.act.meta={};
+if(!S.rev||typeof S.rev!=='object')S.rev={snaps:[]};
+if(!Array.isArray(S.rev.snaps))S.rev.snaps=[];
 if(!S.inv.cfg)S.inv.cfg={codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6};
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}};
 const $=id=>document.getElementById(id);
@@ -475,6 +477,7 @@ function bookCost(ref,cause,party,amount,recoverable){
 }
 const SCREENS=[
  {k:'command',n:'Live',pill:null},
+ {k:'review',n:'Review',pill:null},
  {k:'actions',n:'Actions',pill:null},
  {k:'kpi',n:'KPI',pill:null},
  {k:'chain',n:'Chain',pill:null},
@@ -496,7 +499,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, flow:0, actions:(typeof actDerived==='function'?actDerived().length+(S.act.manual||[]).filter(m=>!m.done).length:0), booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, flow:0, review:0, actions:(typeof actDerived==='function'?actDerived().length+(S.act.manual||[]).filter(m=>!m.done).length:0), booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -2112,6 +2115,74 @@ function bkShowMap(){
     bkBuild(m,2);
   };
 }
+
+/* ---------- PERIOD REVIEW ---------- */
+const BETTER_UP=['allocHonoured','planAdher','bkClean','docClean','cov','worked','gapsClosed','priced'];
+const BETTER_DOWN=['confirmHrs','gapsOpen','dndCost'];
+function revSnap(){
+  const n=kpiNum(),k={};
+  KPIS.forEach(g=>g[3].forEach(r=>{if(r[2]&&n[r[2]]!=null)k[r[2]]=n[r[2]];}));
+  return {on:today(),label:'',k:k,open:actDerived().length+(S.act.manual||[]).filter(m=>!m.done).length};
+}
+function revDelta(key,now,then){
+  if(now==null||then==null)return null;
+  const d=now-then;
+  if(Math.abs(d)<0.0001)return {d:0,good:null};
+  const up=d>0;
+  const good=BETTER_UP.indexOf(key)>=0?up:(BETTER_DOWN.indexOf(key)>=0?!up:null);
+  return {d:d,good:good};
+}
+VIEW.review=()=>{
+  const n=kpiNum(),snaps=S.rev.snaps||[],last=snaps[0];
+  const open=actDerived().length+(S.act.manual||[]).filter(m=>!m.done).length;
+  const movers=[];
+  if(last)KPIS.forEach(g=>g[3].forEach(r=>{
+    if(!r[2])return;
+    const dl=revDelta(r[2],n[r[2]],last.k[r[2]]);
+    if(dl&&dl.d!==0)movers.push({g:g[1],name:r[0],key:r[2],unit:r[3],now:n[r[2]],then:last.k[r[2]],dl:dl});
+  }));
+  const better=movers.filter(m=>m.dl.good===true).length,worse=movers.filter(m=>m.dl.good===false).length;
+  const fmt=(v,u)=>v==null?'\u2014':(u==='%'?Math.round(v)+'%':u==='h'?v.toFixed(0)+'h':u==='$'?money(v):String(Math.round(v*100)/100));
+  const arrow=dl=>dl.d>0?'\u25b2':'\u25bc';
+  const col=dl=>dl.good===true?'var(--green)':dl.good===false?'var(--amber)':'var(--mute)';
+  return head('What moved, and who owns it','Review',
+    'A period review runs on direction, not on a number. Close a period and every measure is held against where it stood, by the party accountable for it.')+
+  tiles([['Improved',last?better:'\u2013'],['Worse',last?worse:'\u2013'],['Actions open',open]])+
+  '<section class="card"><div class="lab">The period</div>'+
+  (last?'<p class="say" style="margin-top:8px">Measured against the position closed on <b>'+esc(last.on)+'</b>'+(last.label?' \u2014 '+esc(last.label):'')+'. '+open+' action'+(open===1?'':'s')+' open now, against '+last.open+' then.</p>'
+   :'<p class="say" style="margin-top:8px">No period has been closed yet, so there is nothing to compare against. Close one now and it becomes the baseline for the next review. Nothing is invented and no history is assumed.</p>')+
+  '<div class="row3" style="margin-top:10px"><input id="revlab" style="flex:2;min-width:240px" placeholder="Label this period, e.g. Q4 2026 QBR"></div>'+
+  '<div class="btnrow"><button class="btn" id="revclose">Close the period</button>'+(snaps.length?'<button class="btn sec" id="revdrop">Discard the last close</button>':'')+'<span class="say" id="revsay"></span></div>'+
+  '<p class="note" style="margin-top:10px">Closing a period records what every measure stands at today. It changes nothing else, and it is the only way this screen can honestly say a thing went up.</p></section>'+
+  (last?KPIS.map(g=>{
+    const rows=g[3].filter(r=>r[2]);
+    const up=rows.filter(r=>{const dl=revDelta(r[2],n[r[2]],last.k[r[2]]);return dl&&dl.good===true;}).length;
+    const dn=rows.filter(r=>{const dl=revDelta(r[2],n[r[2]],last.k[r[2]]);return dl&&dl.good===false;}).length;
+    return '<section class="card"><div class="lab">'+esc(g[1])+' \u00b7 '+up+' better, '+dn+' worse</div>'+
+    '<table style="margin-top:8px"><thead><tr><th>Measure</th><th class="num">Then</th><th class="num">Now</th><th class="num">Move</th><th>Reading</th></tr></thead><tbody>'+
+    rows.map(r=>{
+      const dl=revDelta(r[2],n[r[2]],last.k[r[2]]);
+      return '<tr><td><b>'+esc(r[0])+'</b></td><td class="num say">'+fmt(last.k[r[2]],r[3])+'</td>'+
+      '<td class="num"><b>'+fmt(n[r[2]],r[3])+'</b></td>'+
+      '<td class="num">'+(!dl||dl.d===0?'<span class="say">no change</span>':'<b style="color:'+col(dl)+'">'+arrow(dl)+' '+fmt(Math.abs(dl.d),r[3])+'</b>')+'</td>'+
+      '<td>'+(!dl||dl.d===0?'<span class="badge n">Flat</span>':dl.good===true?'<span class="badge g">Better</span>':dl.good===false?'<span class="badge a">Worse</span>':'<span class="badge n">Moved</span>')+'</td></tr>';
+    }).join('')+'</tbody></table>'+
+    (g[3].some(r=>!r[2])?'<p class="note" style="margin-top:12px">'+g[3].filter(r=>!r[2]).length+' measure'+(g[3].filter(r=>!r[2]).length===1?'':'s')+' on this card have no source loaded, so they cannot move and are left out rather than shown flat.</p>':'')+
+    '</section>';
+  }).join(''):'')+
+  (snaps.length>1?'<section class="card"><div class="lab">Periods closed</div><table style="margin-top:8px"><thead><tr><th>Closed</th><th>Label</th><th class="num">Actions open then</th></tr></thead><tbody>'+
+   snaps.map(s=>'<tr><td>'+esc(s.on)+'</td><td class="say">'+esc(s.label||'\u2014')+'</td><td class="num">'+s.open+'</td></tr>').join('')+'</tbody></table></section>':'')+
+  '<section class="card"><div class="lab">How to run the meeting off this</div>'+
+  '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">Three cards, three conversations, and they are not the same conversation. The customer card is what the shipper controls and is usually the uncomfortable one, so it goes first while there is still goodwill in the room. The carrier card is a supplier discussion with numbers attached. The tower card is the only one the provider should be judged on, and it deliberately carries no freight rate.</p>'+
+  '<p class="note" style="margin-top:12px">Anything that moved and nobody owns is not a finding, it is an argument waiting to happen. Give it an owner on the Actions screen before the meeting ends, not after.</p></section>';
+};
+WIRE.review=()=>{
+  $('revclose').onclick=()=>{
+    const s=revSnap();s.label=$('revlab').value.trim();
+    S.rev.snaps.unshift(s);S.rev.snaps=S.rev.snaps.slice(0,12);save();render();};
+  const d=$('revdrop');
+  if(d)d.onclick=()=>{S.rev.snaps.shift();save();render();};
+};
 
 /* ---------- ACTION REGISTER ---------- */
 function actDerived(){
