@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Control tower — agent-run 4PL</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tower">
+<meta name="theme-color" content="#0B0C0E">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap">
@@ -325,6 +332,27 @@ body.wall .top,body.wall .stamp{display:none}
 .feedclose{position:absolute;top:10px;right:12px;background:none;border:0;color:var(--faint);
  cursor:pointer;font:500 11.5px/1 Inter,sans-serif;padding:5px 7px;border-radius:6px}
 .feedclose:hover{color:var(--ink);background:var(--soft)}
+
+/* ---- the wall on a phone ---- */
+@media(max-width:620px){
+  .wbar{flex-wrap:wrap;gap:10px;padding:12px 14px}
+  .wbar .wsub{order:3;flex:1 1 100%;font-size:11px}
+  .wbar .wclock{font-size:17px}
+  .wrow .wkpi{flex:1 1 44%;padding:14px 13px}
+  .wkpi .n{font-size:30px}
+  .wkpi .d{font-size:9px;letter-spacing:.1em}
+  .wkpi .s{display:none}
+  .wgrid>.wp{padding:15px 14px}
+  .wli .tx b{font-size:13px}
+  .bn{flex:1 1 44%;padding:14px 13px}
+  .bn .n{font-size:26px}
+  .side{max-height:46vh;overflow:auto}
+  h1{font-size:22px}
+  .top{flex-direction:column;align-items:flex-start;gap:10px}
+}
+@media(display-mode:standalone){
+  .foot{padding-bottom:26px}
+}
 </style>
 </head>
 <body>
@@ -803,7 +831,7 @@ function nav(){
     S.navOpen[gi]=!(S.navOpen[gi]===true);save();nav();
   });
 }
-const route=()=>{const h=(location.hash||'#command').slice(1);return (SCREENS.some(s=>s.k===h)||VIEW[h])?h:'command';};
+const route=()=>{const h=(location.hash||(/[?&]home=1/.test(location.search)?'#wall':'#command')).slice(1);return (SCREENS.some(s=>s.k===h)||VIEW[h])?h:'command';};
 function stamp(){const e=$('client');if(!e)return;const n=S.queue.length;if(!n){e.textContent='No client loaded';return;}e.innerHTML='<span class="live"><i></i>'+(S.sample?'Sample day':'Live')+'</span>'+'<span style="color:var(--faint);margin-left:8px">'+n+' event'+(n===1?'':'s')+'</span>';}
 function saveBanner(){
   const e=$('savewarn');if(!e)return;
