@@ -474,6 +474,7 @@ const SCREENS=[
  {k:'command',n:'Live',pill:null},
  {k:'kpi',n:'KPI',pill:null},
  {k:'chain',n:'Chain',pill:null},
+ {k:'flow',n:'Flow',pill:null},
  {k:'booking',n:'Booking',pill:null},
  {k:'docs',n:'Documents',pill:null},
  {k:'alloc',n:'Allocation',pill:null},
@@ -491,7 +492,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, flow:0, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -1206,8 +1207,9 @@ function invSample(){
  'FI-5512,SG-OC-44990,SIN-RTM,THC,Terminal handling origin,1,210,USD\n'+
  'FI-5512,SG-OC-44990,SIN-RTM,DOC,Documentation,1,65,USD\n'+
  'FI-5512,SG-OC-44990,SIN-RTM,THC,Terminal handling origin,1,210,USD\n'+
- 'FI-5513,PKG-RTM-TEST,PKG-RTM,OFR,Ocean freight,1,2140,USD\n'+
- 'FI-5513,PKG-RTM-TEST,PKG-RTM,XRS,Peak season surcharge,1,300,USD\n';
+ 'FI-5513,MY-OC-10233,PKG-RTM,OFR,Ocean freight,1,2140,USD\n'+
+ 'FI-5513,MY-OC-10233,PKG-RTM,XRS,Peak season surcharge,1,300,USD\n'+
+  'FI-5513,MY-OC-10233,PKG-RTM,DET,Detention at destination,9,855,USD\n';
 }
 VIEW.invoice=()=>{
   const cfg=S.inv.cfg,lines=S.inv.lines||[],res=lines.length?invVerify(lines,cfg):[];
@@ -1824,9 +1826,9 @@ const num=v=>{const n=parseFloat(String(v==null?'':v).replace(/[^0-9.\-]/g,''));
 const same=(a,b)=>norm(a).trim()===norm(b).trim();
 function dcSample(){
  return 'Invoice No,Booking Ref,Shipper,Consignee,POL,POD,Incoterm,Currency,Line,Description,HS Code,Qty,Unit Price,Amount,Cartons,Net Weight,Gross Weight,Invoice Total\n'+
- 'INV-88120,SG-BK-0012,Acme Components,Northfield Assembly,Singapore,Rotterdam,FCA,USD,1,Aluminium brackets,761699,1200,4.25,5100.00,48,3900,4100,14960.00\n'+
- 'INV-88120,SG-BK-0012,Acme Components,Northfield Assembly,Singapore,Rotterdam,FCA,USD,2,Steel fasteners,731815,2400,2.10,5040.00,36,2800,2950,14960.00\n'+
- 'INV-88120,SG-BK-0012,Acme Components,Northfield Assembly,Singapore,Rotterdam,FCA,USD,3,Rubber gaskets,401693,900,5.40,4860.00,22,1500,1400,14960.00\n';
+ 'INV-88120,SG-OC-44990,Acme Components,Northfield Assembly,Singapore,Rotterdam,FCA,USD,1,Aluminium brackets,761699,1200,4.25,5100.00,48,3900,4100,14960.00\n'+
+ 'INV-88120,SG-OC-44990,Acme Components,Northfield Assembly,Singapore,Rotterdam,FCA,USD,2,Steel fasteners,731815,2400,2.10,5040.00,36,2800,2950,14960.00\n'+
+ 'INV-88120,SG-OC-44990,Acme Components,Northfield Assembly,Singapore,Rotterdam,FCA,USD,3,Rubber gaskets,401693,900,5.40,4860.00,22,1500,1400,14960.00\n';
 }
 function dcVerify(map){
   const rows=dcRows.map(r=>{const o={};DOCF.forEach(d=>{const i=map[d[0]];if(i!=null&&i>=0)o[d[0]]=String(r[i]==null?'':r[i]).trim();});return o;})
@@ -1923,7 +1925,7 @@ VIEW.docs=()=>{
      :'<p class="note" style="margin-top:12px">Nothing to raise. A document that agrees with itself and with the booking is cleared for submission, and that clearance is the record.</p>')+
     '</section>'
    :'<div class="empty">Nothing verified yet. Paste a document above, or '+'<button class="btn" id="dcsample2" style="margin-top:12px;display:block">Load a sample CIPL</button>'+
-    '<div class="note" style="margin-top:9px">The sample is an invented three-line invoice against booking SG-BK-0012. Read the Booking sample first and the cross-checks have something to compare.</div></div>')+
+    '<div class="note" style="margin-top:9px">The sample is an invented three-line invoice against shipment SG-OC-44990. Read the Booking sample first and the cross-checks have something to compare.</div></div>')+
   '<section class="card"><div class="lab">What this does not do</div>'+
   '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">It reads a table, not a scanned PDF. Extraction from an unseen layout is the part that needs a model, and a model reads \u2014 it never judges. Compliance against a destination\u2019s own requirements, and against a letter of credit, needs a rule set per country and is not here yet. What is here is arithmetic and cross-reference, which is where the discrepancies actually are, and which can be shown line by line.</p></section>';
 };
@@ -2001,7 +2003,7 @@ VIEW.booking=()=>{
     'One canonical booking record, whatever channel it came on. Structured feeds, a client template, or an attachment nobody has seen before \u2014 the rules only ever see the record.')+
   tiles([['Bookings',l.length],['Held as drafts',drafts],['Arrived unmapped',unmapped===null?'\u2013':unmapped+'%']])+
   '<section class="card"><div class="lab">Paste or upload a booking file</div>'+
-  '<textarea id="bkin" placeholder="Booking Ref,Shipper,Consignee,POL,POD,Mode,Cargo Ready Date,Incoterm&#10;SG-BK-0012,Acme Components,Northfield Assembly,Singapore,Rotterdam,Sea,2027-01-18,FCA"></textarea>'+
+  '<textarea id="bkin" placeholder="Booking Ref,Shipper,Consignee,POL,POD,Mode,Cargo Ready Date,Incoterm&#10;SG-OC-44990,Acme Components,Northfield Assembly,Singapore,Rotterdam,Sea,2027-01-18,FCA"></textarea>'+
   '<div class="drop" id="bkdrop">'+
   '<input type="file" id="bkfile" accept=".csv,.tsv,.txt,text/csv,text/plain" style="display:none">'+
   '<button class="btn sec" id="bkpick">Upload booking file</button>'+
@@ -2031,12 +2033,12 @@ VIEW.booking=()=>{
 };
 function bkSample(){
   return 'Booking Ref,Shipper,Consignee,POL,POD,Mode,Cargo Ready Date,Incoterm,Gross Weight\n'+
-  'SG-BK-0012,Acme Components,Northfield Assembly,Singapore,Rotterdam,Sea,2027-01-18,FCA,8450\n'+
-  'SG-BK-0013,Acme Components,Northfield Assembly,Singapore,Hamburg,Sea,2027-01-20,FCA,6120\n'+
-  'MY-BK-0441,Selat Plastics,Northfield Assembly,Port Klang,Rotterdam,Sea,2027-01-22,FOB,11200\n'+
-  'TH-BK-0098,Chao Phraya Metals,Westmoor Plant,Laem Chabang,Los Angeles,Sea,,FOB,15300\n'+
-  'VN-BK-0210,Red River Textiles,Westmoor Plant,Ho Chi Minh,Long Beach,Air,2027-01-19,CIP,980\n'+
-  'CN-BK-7781,Pearl Delta Tooling,,Shanghai,Felixstowe,Sea,2027-01-25,FCA,4300\n';
+  'SG-OC-44990,Acme Components,Northfield Assembly,Singapore,Rotterdam,Sea,2026-12-05,FCA,8450\n'+
+  'MY-OC-10233,Selat Plastics,Northfield Assembly,Port Klang,Rotterdam,Sea,2026-12-06,FOB,11200\n'+
+  'TH-OC-88120,Chao Phraya Metals,Westmoor Plant,Laem Chabang,Los Angeles,Sea,2026-12-11,FOB,15300\n'+
+  'VN-AR-55010,Red River Textiles,Westmoor Plant,Ho Chi Minh,Long Beach,Air,2026-12-27,CIP,980\n'+
+  'TH-OC-88121,Chao Phraya Metals,Westmoor Plant,Laem Chabang,Los Angeles,Sea,,FOB,9100\n'+
+  'CN-OC-77810,Pearl Delta Tooling,,Shanghai,Felixstowe,Sea,2026-12-20,FCA,4300\n';
 }
 function bkBuild(map,tier){
   const made=[];
@@ -2106,6 +2108,55 @@ function bkShowMap(){
     bkBuild(m,2);
   };
 }
+
+/* ---------- FLOW ---------- */
+const STAGES=[
+ ['bk','Booked'],['doc','Documents'],['ev','Exception'],['tr','In transit'],['cl','Closed out'],['inv','Invoiced'],['pay','Paid']
+];
+function flowRefs(){
+  const m={};
+  const put=(r,k,v)=>{const x=String(r||'').trim();if(!x)return;(m[x]=m[x]||{})[k]=v;};
+  (S.bk.list||[]).forEach(b=>put(b.f.ref,'bk',b));
+  (S.tr.rows||[]).forEach(s=>put(s.ref,'tr',s));
+  (S.cl.rows||[]).forEach(s=>put(s.ref,'cl',s));
+  (S.queue||[]).forEach(e=>put(e.id,'ev',e));
+  (S.inv.lines||[]).forEach(l=>put(l.ref,'inv',l));
+  if(dcResult&&dcResult.h&&dcResult.h.bref)put(dcResult.h.bref,'doc',dcResult);
+  if((S.inv.paid||[]).length)Object.keys(m).forEach(k=>{if(m[k].inv)m[k].pay=true;});
+  return m;
+}
+function flowCell(k,d){
+  if(k==='bk')return d.bk?(d.bk.missing.length?['a','Draft',d.bk.missing.join(', ')]:['g','Booked','tier '+d.bk.tier]):null;
+  if(k==='doc')return d.doc?(d.doc.checks.filter(c=>c.s==='fail').length?['a','Discrepancy',d.doc.checks.filter(c=>c.s==='fail').length+' findings']:['g','Checked','all agreed']):null;
+  if(k==='ev')return d.ev?[d.ev.ref?'b':'a',d.ev.ref||'No rule',d.ev.ref?'rule '+d.ev.ref:'raised as a gap']:null;
+  if(k==='tr'){if(!d.tr)return null;const st=trState(d.tr);return [st.k==='miss'?'a':st.k==='ok'?'g':'n','In transit',st.t];}
+  if(k==='cl'){if(!d.cl)return null;const st=clState(d.cl);return st.closed?['g','Closed','proof and empty in']:['a','Open',st.missing.join(', ')];}
+  if(k==='inv')return d.inv?['b','Invoiced',d.inv.inv||'billed']:null;
+  if(k==='pay')return d.pay?['g','Paid','audited lines settled']:null;
+  return null;
+}
+VIEW.flow=()=>{
+  const m=flowRefs(),refs=Object.keys(m).sort();
+  const joined=refs.filter(r=>Object.keys(m[r]).length>1).length;
+  const complete=refs.filter(r=>{const d=m[r];return d.bk&&d.tr&&d.cl&&d.inv;}).length;
+  return head('Booking received to invoice paid','Flow',
+    'One shipment, every stage it has reached, on one row. A stage with nothing in it has not happened or has not been loaded, and the tower does not guess which.')+
+  tiles([['References seen',refs.length],['Reaching more than one stage',joined],['Complete end to end',complete]])+
+  (!refs.length?'<div class="empty">Nothing loaded. Run the samples on Booking, Main leg, Close-out and Invoice and this fills in.</div>'
+   :'<section class="card"><div class="lab">Every reference the tower holds</div>'+
+    '<table style="margin-top:8px"><thead><tr><th>Reference</th>'+STAGES.map(s=>'<th>'+esc(s[1])+'</th>').join('')+'<th class="num">Stages</th></tr></thead><tbody>'+
+    refs.map(r=>{
+      const d=m[r],n=STAGES.filter(s=>flowCell(s[0],d)).length;
+      return '<tr><td><b>'+esc(r)+'</b></td>'+
+      STAGES.map(s=>{const c=flowCell(s[0],d);
+        return '<td>'+(c?'<span class="badge '+c[0]+'">'+esc(c[1])+'</span><div class="say">'+esc(c[2])+'</div>':'<span class="say">\u2014</span>')+'</td>';}).join('')+
+      '<td class="num"><b>'+n+'</b> of '+STAGES.length+'</td></tr>';
+    }).join('')+'</tbody></table>'+
+    '<p class="note" style="margin-top:12px">A row that stops after one stage is not a shipment the tower is following. It is a file somebody loaded. The number that matters is how many references reach more than one stage, because that is the only evidence the stages are joined by anything other than hope.</p></section>')+
+  '<section class="card"><div class="lab">What joins them</div>'+
+  '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">The shipment reference, and nothing else. No surrogate key, no internal id, no mapping table. If the booking file, the carrier status and the freight invoice do not carry the same reference, the chain cannot be followed and every screen is an island with a paste box. Agreeing that one field is a governance question, not a technical one, and it is the cheapest thing on this entire site to get right before go-live.</p>'+
+  '<p class="note" style="margin-top:12px">Where a provider and a customer each insist on their own reference, the tower needs both and a line in the agreement saying which one is authoritative in a dispute.</p></section>';
+};
 
 /* ---------- CHAIN ---------- */
 const MILESTONES={
