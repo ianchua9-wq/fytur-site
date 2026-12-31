@@ -1108,25 +1108,26 @@ WIRE.decisions=()=>{
 let costRows=[];
 VIEW.cost=()=>{
   const lanes={};
-  costRows.forEach(r=>{(lanes[r.lane]=lanes[r.lane]||[]).push(r);});
+  costRows.forEach(r=>{const k=r.lane+'\u0001'+(r.equip||'');(lanes[k]=lanes[k]||[]).push(r);});
   let totSave=0,out=[];
-  Object.entries(lanes).forEach(([lane,rs])=>{
+  Object.entries(lanes).forEach(([k,rs])=>{
+    const lane=k.split('\u0001')[0],equip=k.split('\u0001')[1];
     const cur=rs.find(r=>r.cur)||rs[0];
     const best=rs.reduce((a,b)=>b.rate<a.rate?b:a,rs[0]);
     const vol=cur.vol||0, save=(cur.rate-best.rate)*vol;
-    totSave+=save; out.push({lane,cur,best,vol,save});
+    totSave+=save; out.push({lane,equip,cur,best,vol,save,n:rs.length});
   });
   out.sort((a,b)=>b.save-a.save);
   return head('Where the rate card is not the price paid','Savings','Paste a rate table and the volume behind it. The arithmetic is trivial; doing it per lane, every month, is the part that does not happen.')+
-  tiles([['Annualised saving',money(totSave*12)],['Monthly saving',money(totSave)],['Lanes compared',out.length]])+
+  tiles([['Annualised saving',money(totSave*12)],['Monthly saving',money(totSave)],['Rate lines read',costRows.length+' over '+out.length+' lane and basis']])+
   '<section class="card"><div class="lab">Paste the rate table</div>'+
   '<textarea id="cin" placeholder="lane | carrier | rate | monthly volume | * marks the incumbent&#10;SIN-RTM | Carrier A | 1850 | 40 | *&#10;SIN-RTM | Carrier B | 1620 | 40&#10;SIN-LAX | Carrier A | 2240 | 25 | *&#10;SIN-LAX | Carrier C | 2180 | 25"></textarea>'+
   fileZone('cs','the rate table')+'<div class="chips"><button class="chip" id="csample">Load a sample table</button></div>'+
   '<div class="btnrow"><button class="btn" id="crun">Compare</button><button class="btn sec" id="cclear">Clear</button><span class="err" id="csay"></span></div>'+
   '<p class="note" style="margin-top:10px">Rates are the customer\'s commercial data. This runs entirely in the page and nothing typed here leaves it, which is the honest answer to the question every shipper asks first.</p></section>'+
-  (out.length?'<section class="card"><div class="lab">By saving</div><table style="margin-top:8px"><thead><tr><th>Lane</th><th>Incumbent</th><th class="num">Rate</th><th>Cheapest</th><th class="num">Rate</th><th class="num">Vol</th><th class="num">Monthly</th></tr></thead><tbody>'+
-   out.map(r=>'<tr><td><b>'+esc(r.lane)+'</b></td><td>'+esc(r.cur.carrier)+'</td><td class="num">'+money(r.cur.rate)+'</td><td>'+(r.best.carrier===r.cur.carrier?'<span class="say">already cheapest</span>':'<b>'+esc(r.best.carrier)+'</b>')+'</td><td class="num">'+money(r.best.rate)+'</td><td class="num">'+r.vol+'</td><td class="num">'+(r.save>0?'<b style="color:var(--green)">'+money(r.save)+'</b>':'—')+'</td></tr>').join('')+
-   '</tbody></table><p class="note" style="margin-top:12px">A saving on paper is not a saving. Switching a lane is a contractual change, so it goes to the customer with the service consequence beside the number, never actioned by the tower.</p></section>'
+  (out.length?'<section class="card"><div class="lab">By saving</div><table style="margin-top:8px"><thead><tr><th>Lane</th><th>Basis</th><th>Carrier</th><th class="num">Rate</th><th>Cheapest</th><th class="num">Rate</th><th class="num">Quotes</th><th class="num">Monthly</th></tr></thead><tbody>'+
+   out.slice(0,400).map(r=>'<tr><td><b>'+esc(r.lane)+'</b></td><td class="say">'+esc(r.equip||'—')+'</td><td>'+esc(r.cur.carrier)+'</td><td class="num">'+money(r.cur.rate)+'</td><td>'+(r.best.carrier===r.cur.carrier&&r.best.rate===r.cur.rate?'<span class="say">only quote</span>':'<b>'+esc(r.best.carrier)+'</b>')+'</td><td class="num">'+money(r.best.rate)+'</td><td class="num">'+r.n+'</td><td class="num">'+(r.save>0?'<b style="color:var(--green)">'+money(r.save)+'</b>':'—')+'</td></tr>').join('')+
+   '</tbody></table><p class="note" style="margin-top:12px">A saving on paper is not a saving. Switching a lane is a contractual change, so it goes to the customer with the service consequence beside the number, never actioned by the tower. A card with no volume column shows no saving, because a difference in rate is not money until it is multiplied by something that moves.</p></section>'
    :'<div class="empty">Nothing compared yet. Paste a rate table, or load the sample.</div>');
 };
 WIRE.cost=()=>{
@@ -2245,14 +2246,60 @@ function bkShowMap(){
 
 /* ---------- ONE PLACE TO PUT A FILE ---------- */
 function csRun(src){
+  const txt=valOf('cin',src);
+  if(txt.length<8){sayTo('csay','Paste a rate table first, or load the sample.');return 0;}
+  const p=parseCSV(txt,MAXROWS);
   const rows=[];
-  parseLines(valOf('cin',src)).forEach(l=>{
-    const c=splitCols(l);if(c.length<3)return;
-    const rate=parseFloat(c[2]);if(isNaN(rate))return;
-    rows.push({lane:c[0],carrier:c[1],rate:rate,vol:parseFloat(c[3])||0,cur:/\*/.test(c.slice(4).join(' '))});
-  });
-  if(!rows.length){sayTo('csay','Needs lines of lane, carrier and rate.');return 0;}
-  costRows=rows;return rows.length;
+  if(p&&p.rows.length>1){
+    const head=p.rows[0].map(x=>String(x||'').trim());
+    const oi=guessCol(head,[/port\s*of\s*loading/i,/\bpol\b/i,/\borigin\b/i,/\bfrom\b/i,/load\s*port/i]);
+    const di=guessCol(head,[/port\s*of\s*discharge/i,/\bpod\b/i,/destination/i,/\bto\b/i,/disch/i,/delivery\s*place/i]);
+    const li=guessCol(head,[/\blane\b/i,/\btrade\b/i,/route/i,/corridor/i]);
+    const ci=guessCol(head,[/carrier/i,/forwarder/i,/\bscac\b/i,/shipping\s*line/i,/supplier/i,/vendor/i,/\blsp\b/i]);
+    const vi=guessCol(head,[/volume/i,/monthly\s*(teu|feu|qty|shipments)/i,/\bteu\b/i,/\bfeu\b/i]);
+    const ii=guessCol(head,[/incumbent/i,/current/i,/awarded/i,/nominated/i]);
+    const skip=new Set([oi,di,li,ci,vi,ii].filter(x=>x>=0));
+    const body=p.rows.slice(1);
+    // a rate column is one whose values are mostly numbers, or whose heading names equipment
+    const equipRe=/\b(20|40|45)\s*(gp|dc|hc|dv|rf|ot|fr|ft|')?\b|hi\s*cube|reefer|\bgp\b|\bhc\b|\blcl\b|\bcbm\b|\bw\/?m\b|per\s*kg|\bkg\b|\bmin\b|rate|amount|usd|price|charge|all\s*in|\bbas\b/i;
+    const rateCols=[];
+    head.forEach((hname,i)=>{
+      if(skip.has(i))return;
+      let num=0,seen=0;
+      for(let r=0;r<Math.min(body.length,60);r++){
+        const v=String(body[r][i]==null?'':body[r][i]).trim();
+        if(!v)continue; seen++;
+        if(!isNaN(parseFloat(v.replace(/[^0-9.\-]/g,'')))&&/\d/.test(v))num++;
+      }
+      const mostlyNumeric=seen>=3&&num/seen>=0.8;
+      if(mostlyNumeric&&(equipRe.test(hname)||/\d/.test(hname)||hname===''))rateCols.push([i,hname||('Column '+(i+1))]);
+      else if(mostlyNumeric&&equipRe.test(hname))rateCols.push([i,hname]);
+    });
+    body.forEach(r=>{
+      const lane=li>=0?String(r[li]||'').trim():
+        ((oi>=0?String(r[oi]||'').trim():'')+(di>=0?' \u2192 '+String(r[di]||'').trim():''));
+      if(!lane.replace(/[\s\u2192]/g,''))return;
+      const carrier=ci>=0?(String(r[ci]||'').trim()||'\u2014'):'\u2014';
+      const vol=vi>=0?(parseFloat(String(r[vi]||'').replace(/[^0-9.\-]/g,''))||0):0;
+      const cur=ii>=0?/\*|^y|^1$|true|incumbent|current|award/i.test(String(r[ii]||'')):false;
+      rateCols.forEach(([i,label])=>{
+        const raw=String(r[i]==null?'':r[i]).trim();
+        if(!raw)return;
+        const rate=parseFloat(raw.replace(/[^0-9.\-]/g,''));
+        if(isNaN(rate)||rate<=0)return;
+        rows.push({lane:lane,carrier:carrier,equip:label,rate:rate,vol:vol,cur:cur});
+      });
+    });
+  }
+  if(!rows.length){
+    parseLines(txt).forEach(l=>{
+      const c=splitCols(l);if(c.length<3)return;
+      const rate=parseFloat(c[2]);if(isNaN(rate))return;
+      rows.push({lane:c[0],carrier:c[1],equip:'\u2014',rate:rate,vol:parseFloat(c[3])||0,cur:/\*/.test(c.slice(4).join(' '))});
+    });
+  }
+  if(!rows.length){sayTo('csay','No rate rows could be read. A lane or an origin and destination are needed, plus at least one column of numbers.');return 0;}
+  costRows=rows;sayTo('csay','');return rows.length;
 }
 function evRun(src){
   const txt=valOf('qin',src);
