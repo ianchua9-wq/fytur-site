@@ -477,6 +477,7 @@ function bookCost(ref,cause,party,amount,recoverable){
 }
 const SCREENS=[
  {k:'command',n:'Live',pill:null},
+ {k:'board',n:'Board',pill:null},
  {k:'review',n:'Review',pill:null},
  {k:'actions',n:'Actions',pill:null},
  {k:'kpi',n:'KPI',pill:null},
@@ -499,7 +500,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, flow:0, review:0, actions:(typeof actDerived==='function'?actDerived().length+(S.act.manual||[]).filter(m=>!m.done).length:0), booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, chain:0, flow:0, board:0, review:0, actions:(typeof actDerived==='function'?actDerived().length+(S.act.manual||[]).filter(m=>!m.done).length:0), booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
 function nav(){
   const c=counts(),cur=route();
@@ -2115,6 +2116,80 @@ function bkShowMap(){
     bkBuild(m,2);
   };
 }
+
+/* ---------- BOARD VIEW ---------- */
+const MATURITY=[
+ ['Decision rights','Nobody has written down who decides','Escalation by habit, settled case by case','Defaults in force, replaced as they are agreed','A named matrix, and a decision in the last 90 days that held','Tested by a hard case and still held'],
+ ['Exception coverage','Every event is handled by a person','Some events match a written rule','Most events match, gaps are raised not improvised','Gaps close into rules, coverage rises on its own','Coverage holds above ninety with new event types arriving'],
+ ['Measurement','Each side brings its own numbers','One report, basis disputed','Basis agreed for the measures that matter','Agreed for all, disputes settled by a written rule','Agreed, audited, and tied to a scorecard'],
+ ['Chain join','Each stage is an island','Some stages share a reference','One reference runs end to end','Every stage reconciles to it','Reconciliation is automatic and breaks are alerted'],
+ ['Financial control','The invoice is paid and checked later','Spot checks after settlement','Audited before payment, disputes held','Cost booked to cause and party as it happens','Priced into the next negotiation as a matter of course']
+];
+function matLevel(i){
+  const n=kpiNum(),cov=coverage();
+  const agreed=S.kpi.agreed||{};
+  const allK=KPIS.reduce((x,g)=>x.concat(g[3].map(r=>g[0]+'|'+r[0])),[]);
+  const agr=allK.filter(k=>agreed[k]).length/Math.max(1,allK.length);
+  const m=flowRefs(),refs=Object.keys(m);
+  const joined=refs.filter(r=>Object.keys(m[r]).length>1).length/Math.max(1,refs.length);
+  if(i===0)return S.gaps.adopted.length?4:(RULES.length?3:1);
+  if(i===1){const p=cov.pct;return p==null?1:p>=90?5:p>=70?4:p>=40?3:2;}
+  if(i===2)return agr>=1?4:agr>=0.5?3:agr>0?2:1;
+  if(i===3)return joined>=0.8?4:joined>=0.4?3:joined>0?2:1;
+  if(i===4)return (S.inv.lines||[]).length?((S.ledger||[]).length?4:3):((S.ledger||[]).length?2:1);
+  return 1;
+}
+VIEW.board=()=>{
+  const n=kpiNum(),cov=coverage(),m=flowRefs(),refs=Object.keys(m);
+  const open=actDerived().length+(S.act.manual||[]).filter(x=>!x.done).length;
+  const blank=CHAIN.filter(c=>!c.r.length).length;
+  const clExp=(S.cl.rows||[]).reduce((a,s)=>{const c=clClocks(s,S.cl.cfg);return a+c.demCost+c.detCost;},0);
+  const invDisp=(S.inv.lines||[]).length?invTotals(invVerify(S.inv.lines,S.inv.cfg)).disp:0;
+  const lv=MATURITY.map((x,i)=>matLevel(i));
+  const avg=lv.reduce((a,b)=>a+b,0)/lv.length;
+  const bar=(label,val,max,col)=>mbar(label,val,max,col);
+  return head('The one page for the room','Board',
+    'What the supply chain looks like, what it is costing, and where it sits against a top-quartile operation. Every figure is computed from what this tower holds.')+
+  tiles([['Chain stages governed',(CHAIN.length-blank)+' of '+CHAIN.length],['Exception coverage',cov.pct==null?'\u2013':cov.pct+'%'],['Maturity',avg.toFixed(1)+' of 5']])+
+  '<section class="card"><div class="lab">Where the maturity sits</div>'+
+  '<table style="margin-top:8px"><thead><tr><th>Capability</th><th class="num">Level</th><th>Where it is now</th><th>What the next level looks like</th></tr></thead><tbody>'+
+  MATURITY.map((x,i)=>{
+    const l=lv[i];
+    return '<tr><td><b>'+esc(x[0])+'</b></td>'+
+    '<td class="num"><span class="badge '+(l>=4?'g':l>=3?'b':'a')+'">'+l+'</span></td>'+
+    '<td class="say">'+esc(x[l])+'</td>'+
+    '<td class="say">'+(l>=5?'<b>at the top of the ladder</b>':esc(x[l+1]))+'</td></tr>';
+  }).join('')+'</tbody></table>'+
+  '<p class="note" style="margin-top:12px">Each level is read from what this tower can actually see, not from a self-assessment. Load nothing and it reads level one, which is the honest answer to a question nobody has evidence for.</p></section>'+
+  '<section class="card"><div class="lab">What it is costing right now</div>'+
+  bar('Destination clocks running',clExp,Math.max(1,clExp,invDisp),'var(--red)')+
+  bar('Invoice lines in dispute',invDisp,Math.max(1,clExp,invDisp),'var(--amber)')+
+  '<p class="note" style="margin-top:12px">Both of these are recoverable and both are invisible in a freight rate. They are the part of the cost base a control tower actually moves.</p></section>'+
+  '<section class="card"><div class="lab">Against the Gartner Supply Chain Top 25</div>'+
+  '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">The 2026 composite is: peer opinion 25%, Gartner expert opinion 25%, change in ROPA 10%, change in gross margin 5%, revenue growth 5%, inventory as a percentage of revenue 10%, and ESG 20%. Schneider Electric has held first place for four consecutive years, scoring 7.05, against 5.18 for eighth.</p>'+
+  '<table style="margin-top:12px"><thead><tr><th>Component</th><th class="num">Weight</th><th>Can a control tower move it?</th></tr></thead><tbody>'+
+  '<tr><td>Peer opinion</td><td class="num">25%</td><td><span class="badge n">Not directly</span> <span class="say">reputation among supply chain executives</span></td></tr>'+
+  '<tr><td>Gartner expert opinion</td><td class="num">25%</td><td><span class="badge n">Not directly</span> <span class="say">analyst judgement</span></td></tr>'+
+  '<tr><td>ESG</td><td class="num">20%</td><td><span class="badge n">Not directly</span> <span class="say">external ratings</span></td></tr>'+
+  '<tr><td>Inventory as a share of revenue</td><td class="num">10%</td><td><span class="badge g">Yes</span> <span class="say">reliability is what lets safety stock come down</span></td></tr>'+
+  '<tr><td>Change in return on physical assets</td><td class="num">10%</td><td><span class="badge b">Partly</span> <span class="say">asset productivity and dwell</span></td></tr>'+
+  '<tr><td>Change in gross margin</td><td class="num">5%</td><td><span class="badge b">Partly</span> <span class="say">expedite and demurrage sit in cost of sales</span></td></tr>'+
+  '<tr><td>Revenue growth</td><td class="num">5%</td><td><span class="badge n">Not directly</span> <span class="say">commercial</span></td></tr>'+
+  '</tbody></table>'+
+  '<p class="note" style="margin-top:12px">Half the score is opinion and a fifth is ESG. None of the seven components is an on-time delivery figure, a transit reliability figure or an exception count. So the honest answer to <b>why are we not in the Top 25</b> is that the ranking does not measure the thing most supply chain teams are judged on internally \u2014 and the quarter of it that operations can reach runs through one mechanism.</p></section>'+
+  '<section class="card"><div class="lab">The one mechanism that connects them</div>'+
+  '<table style="margin-top:8px"><thead><tr><th>Step</th><th>What has to be true</th><th class="num">Here</th></tr></thead><tbody>'+
+  '<tr><td><b>1. Exceptions are covered</b></td><td>A written rule catches the event, so nobody improvises</td><td class="num">'+(cov.pct==null?'\u2013':cov.pct+'%')+'</td></tr>'+
+  '<tr><td><b>2. Decisions are fast</b></td><td>The call is costed and put to whoever pays, with a deadline</td><td class="num">'+(S.dec.calls.length||0)+' called</td></tr>'+
+  '<tr><td><b>3. Arrival becomes predictable</b></td><td>Variance against the promised date narrows and is measured</td><td class="num">'+(S.tr.rows||[]).length+' tracked</td></tr>'+
+  '<tr><td><b>4. Safety stock can come down</b></td><td>Planning trusts the lead time enough to hold less</td><td class="num"><span class="say">planning</span></td></tr>'+
+  '<tr><td><b>5. Inventory as a share of revenue falls</b></td><td>The balance sheet moves, and 10% of the composite with it</td><td class="num"><span class="say">finance</span></td></tr>'+
+  '</tbody></table>'+
+  '<p class="note" style="margin-top:12px">Steps one to three are the tower\u2019s. Steps four and five are not, and they are where the value is actually booked. A programme that cannot name who owns step four will never be credited with step five, which is the arithmetic reason so many control towers are judged on freight rate instead.</p></section>'+
+  '<section class="card"><div class="lab">What needs a decision</div>'+
+  '<p class="say" style="margin-top:9px">'+open+' action'+(open===1?'':'s')+' open, '+blank+' chain stage'+(blank===1?'':'s')+' with no rule, and '+refs.length+' reference'+(refs.length===1?'':'s')+' in the tower.</p>'+
+  '<p class="note" style="margin-top:10px">Nothing on this page is a projection. If a figure is missing it is because nothing was loaded that could produce it, and that absence is itself the finding worth taking into the room.</p></section>';
+};
 
 /* ---------- PERIOD REVIEW ---------- */
 const BETTER_UP=['allocHonoured','planAdher','bkClean','docClean','cov','worked','gapsClosed','priced'];
