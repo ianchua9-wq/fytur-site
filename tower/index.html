@@ -946,6 +946,18 @@ function modeOf(ref){const m=/^[A-Z]{2}[-_]([A-Z]{2,4})[-_]/.exec(String(ref||''
 /* ---- turning a place written by a person into a point on the map ----
    files carry port names, city names or UN/LOCODE. all three resolve here. */
 const PLACES={
+ /* chokepoints, because a disruption watchlist names these far more often
+    than it names a port: a canal closing is the event, not the berth */
+ 'suez':[32.35,30.0],'suez canal':[32.35,30.0],'egsuz':[32.35,30.0],
+ 'panama':[-79.6,9.1],'panama canal':[-79.6,9.1],
+ 'malacca':[100.4,2.5],'strait of malacca':[100.4,2.5],'malacca strait':[100.4,2.5],
+ 'hormuz':[56.4,26.6],'strait of hormuz':[56.4,26.6],
+ 'bab el-mandeb':[43.3,12.6],'bab al-mandab':[43.3,12.6],'red sea':[38.0,20.0],
+ 'gibraltar':[-5.35,36.1],'strait of gibraltar':[-5.35,36.1],
+ 'bosphorus':[29.05,41.1],'bosporus':[29.05,41.1],'dardanelles':[26.4,40.2],
+ 'cape of good hope':[18.5,-34.35],'good hope':[18.5,-34.35],
+ 'taiwan strait':[119.5,24.5],'english channel':[1.4,50.9],'dover strait':[1.4,50.9],
+ 'tanjung pelepas':[103.55,1.36],'ptp':[103.55,1.36],'mytpp':[103.55,1.36],
  /* Asia Pacific */
  'singapore':[103.8,1.35],'sin':[103.8,1.35],'sgsin':[103.8,1.35],
  'port klang':[101.4,3.0],'klang':[101.4,3.0],'pkg':[101.4,3.0],'mypkg':[101.4,3.0],
