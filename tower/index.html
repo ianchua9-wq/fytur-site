@@ -2284,7 +2284,8 @@ VIEW.ruleset=()=>{
   const row=r=>{
     const open=rsEdit===r.ref;
     return '<tr><td><span class="ref">'+esc(r.ref)+'</span></td>'+
-      '<td>'+esc(r.t)+(r._edited?' <span class="badge a">edited here</span>':'')+'</td>'+
+      '<td>'+esc(r.t)+(r._edited?' <span class="badge a">edited here</span>':'')+
+        (r._taught?' <span class="badge b">'+r._taught+' learned phrase'+(r._taught===1?'':'s')+'</span>':'')+'</td>'+
       '<td class="say">'+esc(rsOrigin(r.ref))+'</td>'+
       '<td><button class="btn sec rsed" data-ref="'+esc(r.ref)+'">'+(open?'Close':'Open')+'</button></td></tr>'+
       (open?'<tr><td colspan="4" style="background:var(--panel2)">'+
@@ -2305,6 +2306,7 @@ VIEW.ruleset=()=>{
   bigNums([
     [String(live.length),'Rules in force','Checked against every event',''],
     [String(edited),'Reworded here',edited?'Original wording is kept and can be restored':'None changed from how they shipped',edited?'wa':''],
+    [String(live.filter(r=>r._taught).length),'Taught new wording',Object.keys(S.rs.kw||{}).length?'from the Vocabulary screen':'none yet',''],
     [String(adopted+hand),'Added after the fact',adopted+' from a real event, '+hand+' written by hand',''],
     [String(ret.length),'Retired',ret.length?'Out of the matcher, still on the record':'None retired',ret.length?'wa':'']
   ])+
