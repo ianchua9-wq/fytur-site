@@ -1596,113 +1596,127 @@ const VIEW={},WIRE={};
 /* ---------- OPERATIONS WALL ---------- */
 function clockStr(){const d=new Date();return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+':'+String(d.getSeconds()).padStart(2,'0');}
 function wallDate(){return new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});}
-VIEW.wall=()=>{
-  const c=counts(),cov=coverage(),rules=allRules();
-  /* the wall is read from across a room, so it leads with the shipment
-     picture rather than with the tower's own internal measures. */
+/* ---------- THE WALL ----------
+   it used to lead with the tower's own workings: rule coverage, events in
+   the queue, which rules fired. those are interesting to whoever built it
+   and meaningless to a finance director. a figure earns a place here only
+   if it can be said upward without a caveat, acted on downward, and
+   compared with last quarter. */
+function wallFigures(){
   const W=ragShipments();
-  const Wg=W.filter(x=>x.state==='green').length;
-  const Wa=W.filter(x=>x.state==='amber');
-  const Wr=W.filter(x=>x.state==='red');
-  const noOwner=Wa.filter(x=>!x.owner).length;
-  const owed=Wa.filter(x=>!x.updates.length||x.updates[0].on!==today()).length;
-  const q=S.queue,tot=q.length;
-  const worked=q.filter(x=>x.done).length;
-  const held=q.filter(x=>!x.done&&x.ref).length;
-  const nocover=q.filter(x=>!x.done&&!x.ref).length;
-  const exposure=S.dd.reduce((a,r)=>a+r.exp,0);
-  const clExp=(S.cl.rows||[]).reduce((a,s)=>{const k=clClocks(s,S.cl.cfg);return a+k.demCost+k.detCost;},0);
-  const invRes=(S.inv.lines||[]).length?invVerify(S.inv.lines,S.inv.cfg):[];
-  const invBad=invRes.filter(r=>r.flags.length).length;
-  const trMiss=(S.tr.rows||[]).filter(s=>trState(s).k==='miss').length;
-  const notClosed=(S.cl.rows||[]).filter(s=>!clState(s).closed).length;
-  const hits={};q.forEach(x=>{if(x.ref)hits[x.ref]=(hits[x.ref]||0)+1;});
-  const fired=rules.filter(r=>hits[r.ref]).length;
+  const amber=W.filter(x=>x.state==='amber'),red=W.filter(x=>x.state==='red');
+  const tr=(S.tr&&S.tr.rows)||[];
 
-  /* what needs a person, worst first */
-  const need=[];
-  if(nocover)need.push(['var(--red)',nocover+' event'+(nocover===1?'':'s')+' no rule covers','Nothing was improvised. Each one is waiting for a written rule.']);
-  if(trMiss)need.push(['var(--red)',trMiss+' shipment'+(trMiss===1?'':'s')+' will miss the date the customer requires','Re-route options are costed and ready to send.']);
-  if(invBad)need.push(['var(--amber)',invBad+' freight invoice line'+(invBad===1?'':'s')+' failed the audit','Held, not paid.']);
-  if(notClosed)need.push(['var(--amber)',notClosed+' shipment'+(notClosed===1?'':'s')+' delivered but not closed','Detention charges run until the empty container is back.']);
-  if(c.gaps)need.push(['var(--amber)',c.gaps+' gap'+(c.gaps===1?'':'s')+' raised and still open','No rule covers these situations.']);
-  const bkDraft=(S.bk.list||[]).filter(b=>b.missing.length).length;
-  if(bkDraft)need.push(['var(--blue)',bkDraft+' booking'+(bkDraft===1?'':'s')+' held as a draft','A required field was missing. Nothing was assumed.']);
-  const spOpen=(S.sp.reqs||[]).filter(r=>r.awarded==null).length;
-  if(spOpen)need.push(['var(--blue)',spOpen+' spot quote request'+(spOpen===1?'':'s')+' open','No contracted rate exists on the lane.']);
-  if(held)need.push(['var(--blue)',held+' event'+(held===1?'':'s')+' waiting on a decision','A rule matched. Someone has to make the call.']);
+  const withNeed=tr.filter(r=>r.need);
+  let onTime=null;
+  if(withNeed.length){
+    let kept=0;
+    withNeed.forEach(r=>{const e=(typeof trAdjusted==='function'?trAdjusted(r):null)||r.eta;
+      if(e&&dayDiff(r.need,e)!=null&&dayDiff(r.need,e)>=0)kept++;});
+    onTime=Math.round(kept/withNeed.length*100);
+  }
 
-  /* demurrage exposure by shipment, biggest first */
-  const ddRows=S.dd.slice().filter(r=>r.exp>0).sort((a,b)=>b.exp-a.exp).slice(0,7)
-    .map(r=>[r.ref+'  ('+(r.leg||'destination')+')',r.exp,r.exp>0?'var(--red)':'var(--green)',money(r.exp)]);
+  const dem=(S.dd||[]).reduce((a,r)=>a+(+r.exp||0),0);
+  const led=(S.ledger||[]).reduce((a,r)=>a+(+r.amt||0),0);
+  const priced=((S.dd||[]).length+(S.ledger||[]).length)>0;
 
-  /* rules fired, busiest first */
-  const fireRows=rules.filter(r=>hits[r.ref]).sort((a,b)=>hits[b.ref]-hits[a.ref]).slice(0,10)
-    .map(r=>[r.ref,hits[r.ref],'var(--blue)']);
+  const party={};
+  W.forEach(x=>{if(x.state==='green')return;Object.keys(x.parties||{}).forEach(p=>{party[p]=(party[p]||0)+1;});});
+  const partyRows=Object.keys(party).map(k=>[k,party[k]]).sort((a,b)=>b[1]-a[1]);
+  const partyTotal=partyRows.reduce((a,r)=>a+r[1],0);
 
-  /* trend from closed periods */
-  const cv=histSeries('cov');
-  const trend=cv.points.filter(p=>p!=null).length>1?[{name:'Rule coverage',colour:'var(--green)',points:cv.points}]:[];
-  const trendLabels=cv.labels;
+  const lane={};
+  tr.forEach(r=>{const k=(r.origin||'?')+' \u2192 '+(r.dest||'?');lane[k]=(lane[k]||0)+1;});
+  const laneRows=Object.keys(lane).map(k=>[k,lane[k]]).sort((a,b)=>b[1]-a[1]);
+  const topLane=laneRows.length&&tr.length?Math.round(laneRows[0][1]/tr.length*100):null;
+
+  const ages=[];
+  W.forEach(x=>{
+    if(x.state==='green')return;
+    const u=x.updates||[];
+    if(!u.length)return;
+    const d=dayDiff(today(),u[u.length-1].on);
+    if(d!=null&&d>=0)ages.push(d);
+  });
+  const avgAge=ages.length?Math.round(ages.reduce((a,b)=>a+b,0)/ages.length*10)/10:null;
+  const oldest=ages.length?Math.max.apply(null,ages):null;
+
+  return {W:W,amber:amber,red:red,tr:tr,withNeed:withNeed,onTime:onTime,
+    dem:dem,led:led,priced:priced,partyRows:partyRows,partyTotal:partyTotal,
+    laneRows:laneRows,topLane:topLane,avgAge:avgAge,oldest:oldest,
+    exposed:(S.dd||[]).filter(d=>amber.concat(red).some(x=>x.ref===String(d.ref))).reduce((a,d)=>a+(+d.exp||0),0)};
+}
+VIEW.wall=()=>{
+  const rules=allRules(),F=wallFigures();
+  const usd=n=>'USD '+Math.round(n||0).toLocaleString('en-US');
+  const kpi=(cls,n,d,s)=>'<div class="wkpi'+(cls?' '+cls:'')+'"><div class="n">'+n+'</div>'+
+    '<div class="d">'+esc(d)+'</div><div class="s">'+esc(s)+'</div></div>';
+  const topParty=F.partyRows[0];
+  const partyShare=topParty&&F.partyTotal?Math.round(topParty[1]/F.partyTotal*100):null;
 
   return '<div class="wall">'+
   '<div class="wbar"><div class="wmark">Fytur</div>'+
-   '<div class="wsub">Control tower &nbsp;\u00b7&nbsp; '+rules.length+' rules in force &nbsp;\u00b7&nbsp; '+
+   '<div class="wsub">'+esc(wsName())+' &nbsp;\u00b7&nbsp; '+F.W.length.toLocaleString('en-US')+' shipments &nbsp;\u00b7&nbsp; '+rules.length+' rules in force &nbsp;\u00b7&nbsp; '+
      (saveState==='ok'?'state saved':saveState==='partial'?'state saved in part':'state not saving')+'</div>'+
    '<div><div class="wclock" id="wclock">'+clockStr()+'</div><div class="wdate">'+esc(wallDate())+'</div></div>'+
    '<button class="wbtn" id="wexit">Leave the wall</button></div>'+
 
   '<div class="wrow">'+
-   '<div class="wkpi up"><div class="n">'+Wg+'</div><div class="d">Green</div><div class="s">nothing open against them</div></div>'+
-   '<div class="wkpi'+(Wa.length?' wa':'')+'"><div class="n">'+Wa.length+'</div><div class="d">Amber</div><div class="s">'+(noOwner?noOwner+' with nobody on them':'all of them owned')+'</div></div>'+
-   '<div class="wkpi'+(Wr.length?' dn':' up')+'"><div class="n">'+Wr.length+'</div><div class="d">Red</div><div class="s">already escalated</div></div>'+
-   '<div class="wkpi'+(owed?' wa':' up')+'"><div class="n">'+owed+'</div><div class="d">Owed an update today</div><div class="s">amber promises a daily one</div></div>'+
+   kpi(F.onTime==null?'':(F.onTime>=95?'up':F.onTime>=85?'wa':'dn'),
+       F.onTime==null?'\u2013':F.onTime+'%','Arriving when required',
+       F.onTime==null?'no required-on-site date in the data':'across '+F.withNeed.length.toLocaleString('en-US')+' shipments that carry one')+
+   kpi(F.priced&&(F.dem+F.led)>0?'dn':'',
+       F.priced?usd(F.dem+F.led).replace('USD ','')
+               :'\u2013','Cost of failure',
+       F.priced?'demurrage, detention and what is already booked':'no demurrage or rate data loaded')+
+   kpi(F.amber.length?'wa':'up',F.amber.length.toLocaleString('en-US'),'Stuck right now',
+       F.exposed>0?usd(F.exposed)+' running against them':(F.red.length?F.red.length+' of them escalated':'none escalated'))+
+  '</div>'+
+
+  '<div class="wrow">'+
+   kpi(partyShare!=null&&partyShare>=50?'dn':'',
+       partyShare==null?'\u2013':partyShare+'%','Caused by '+(topParty?topParty[0]:'\u2014'),
+       F.partyRows.length?'the largest of '+F.partyRows.length+' named parties':'no delay responsibility in the data')+
+   kpi(F.topLane!=null&&F.topLane>=25?'wa':'',
+       F.topLane==null?'\u2013':F.topLane+'%','On one lane',
+       F.laneRows.length?esc(F.laneRows[0][0])+', of '+F.laneRows.length+' lanes':'no lanes loaded')+
+   kpi(F.avgAge!=null&&F.avgAge>3?'wa':'',
+       F.avgAge==null?'\u2013':F.avgAge+'d','Average age of an open exception',
+       F.avgAge==null?'fills in once exceptions are owned and updated'
+                     :(F.oldest!=null?'the oldest has run '+F.oldest+' days':''))+
   '</div>'+
 
   '<div class="wgrid">'+
    '<div class="wp"><h4>Escalated now</h4>'+
-     (Wr.length?'<div class="wlist">'+Wr.slice(0,6).map(x=>
+     (F.red.length?'<div class="wlist">'+F.red.slice(0,6).map(x=>
        '<div class="wli"><i class="dot" style="background:var(--red)"></i><div class="tx"><b>'+esc(x.ref)+(x.esc&&x.esc.to?' \u00b7 '+esc(x.esc.to):'')+'</b><span>'+
        esc((x.esc&&x.esc.impact)||(x.open[0]&&String(x.open[0].t).slice(0,90))||'no impact written yet')+'</span></div></div>').join('')+'</div>'
        :'<div class="empty" style="margin-top:14px">Nothing is escalated. Red is past tense here: it appears only once somebody has been told.</div>')+
    '</div>'+
-   ((S.tr&&S.tr.rows||[]).length?'<div class="wp full">'+
-     trackMap((function(){const m={};W.forEach(x=>{m[x.ref]=x.state;});return m;})())+'</div>':'')+
-   '<div class="wp"><h4>The day\'s triage</h4>'+
-     donut([['Worked',worked,'var(--green)'],['Waiting on a decision',held,'var(--amber)'],['No rule covers',nocover,'var(--red)']],
-       {centre:String(tot),centreLab:'EVENTS',size:156})+
+   '<div class="wp"><h4>Who is causing it</h4>'+
+     (F.partyRows.length?barsH(F.partyRows.slice(0,7).map(r=>[r[0],r[1],'var(--amber)',r[1].toLocaleString('en-US')]),{})+
+       '<p class="note" style="margin-top:10px">Taken from the delay responsibility your own report records, not from judgement.</p>'
+       :'<div class="empty" style="margin-top:14px">No delay responsibility column was loaded, so nothing can be attributed.</div>')+
    '</div>'+
-   '<div class="wp"><h4>What needs a person</h4>'+
-     (need.length?'<div class="wlist">'+need.slice(0,6).map(nd=>
-       '<div class="wli"><i class="dot" style="background:'+nd[0]+'"></i><div class="tx"><b>'+esc(nd[1])+'</b><span>'+esc(nd[2])+'</span></div></div>').join('')+'</div>'
-       :'<div class="empty" style="margin-top:14px">Nothing is waiting on a decision. Either the day is clean or nothing has been loaded.</div>')+
+   '<div class="wp"><h4>Where the volume is concentrated</h4>'+
+     (F.laneRows.length?barsH(F.laneRows.slice(0,7).map(r=>[r[0],r[1],'var(--blue)',r[1].toLocaleString('en-US')]),{})+
+       '<p class="note" style="margin-top:10px">'+(F.topLane!=null&&F.topLane>=25?'A quarter or more of everything moves on one lane. That is a single point of failure worth naming out loud.':'No single lane dominates.')+'</p>'
+       :'<div class="empty" style="margin-top:14px">No main leg data loaded.</div>')+
    '</div>'+
-   '<div class="wp"><h4>Demurrage exposure by shipment</h4>'+
-     (ddRows.length?barsH(ddRows,{}):'<div class="empty" style="margin-top:14px">No container is past its free time.</div>')+
-   '</div>'+
-   '<div class="wp"><h4>Which rules are carrying the day</h4>'+
-     (fireRows.length?colsV(fireRows,{}):'<div class="empty" style="margin-top:14px">No rule has fired. Load a day into the Events screen.</div>')+
-     '<p class="note" style="margin-top:10px">'+fired+' of '+rules.length+' rules fired. A rule the day did not need is not a rule you can delete.</p>'+
-   '</div>'+
-   '<div class="wp full"><h4>Carrier service level</h4>'+
+   '<div class="wp"><h4>Owed an update today</h4>'+
      (function(){
-       const n=kpiNum(),c=n._counts||{};
-       const rows=SVC.map(s=>{
-         const v=n[s[0]],band=svcBand(s[0],v);
-         const col=band==='green'?'var(--green)':band==='red'?'var(--red)':band==='amber'?'var(--amber)':'var(--blue)';
-         return {k:s[0],name:s[1],unit:s[3],v:v,col:col,band:band};
-       });
-       const have=rows.filter(r=>r.v!=null);
-       if(!have.length)return '<div class="empty" style="margin-top:12px">No service data loaded. The main leg file can carry actual departure, actual arrival and the bill of lading date; load those and these six measure themselves.</div>';
-       return '<div class="wrow" style="margin-top:4px">'+rows.map(r=>
-         '<div class="wkpi"><div class="n" style="color:'+(r.v==null?'var(--faint)':r.col)+'">'+
-         (r.v==null?'\u2013':(r.unit==='%'?r.v+'%':r.v+(r.unit==='d'?'d':'')))+'</div>'+
-         '<div class="d">'+esc(r.name)+'</div>'+
-         '<div class="s">'+(r.v==null?'no source loaded':(r.band==='unset'?'no target agreed':'against your target'))+'</div></div>').join('')+'</div>';
+       const owed=F.amber.filter(x=>!x.updates.length||x.updates[0].on!==today());
+       const noOwner=F.amber.filter(x=>!x.owner).length;
+       if(!F.amber.length)return '<div class="empty" style="margin-top:14px">Nothing is stuck.</div>';
+       return '<div class="wrow" style="margin-top:4px">'+
+         '<div class="wkpi'+(owed.length?' wa':' up')+'"><div class="n">'+owed.length.toLocaleString('en-US')+'</div><div class="d">Owed an update</div><div class="s">amber promises a daily one</div></div>'+
+         '<div class="wkpi'+(noOwner?' dn':' up')+'"><div class="n">'+noOwner.toLocaleString('en-US')+'</div><div class="d">Nobody on them</div><div class="s">amber means somebody owns it</div></div>'+
+         '</div>'+
+         (noOwner?'<p class="note" style="margin-top:10px">Until these are assigned, amber is a label rather than a commitment.</p>':'');
      })()+
    '</div>'+
-   (trend.length?'<div class="wp full"><h4>Rule coverage over time</h4>'+
-     lineChart(trend,trendLabels,{title:'',h:170,w:900,fmt:v=>Math.round(v)+'%'})+'</div>':'')+
+   ((S.tr&&S.tr.rows||[]).length?'<div class="wp full">'+
+     trackMap((function(){const m={};F.W.forEach(x=>{m[x.ref]=x.state;});return m;})())+'</div>':'')+
   '</div></div>';
 };
 WIRE.wall=()=>{
