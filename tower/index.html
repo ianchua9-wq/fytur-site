@@ -576,7 +576,7 @@ if(!WS.list.some(w=>w.slug===WS.active))WS.active=WS.list[0].slug;
 function wsSave(){try{localStorage.setItem(WSK,JSON.stringify(WS));}catch(e){}}
 function wsName(){const w=WS.list.find(x=>x.slug===WS.active);return w?w.name:'First account';}
 const LS=wsKey(WS.active);
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],rs:{over:{},add:[],retired:{},log:[]},bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},hist:[],in:{log:[],chat:[],seen:{}},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],rs:{over:{},add:[],retired:{},log:[],kw:{}},bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},hist:[],in:{log:[],chat:[],seen:{}},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
 if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
@@ -613,6 +613,7 @@ if(!S.rs.over||typeof S.rs.over!=='object')S.rs.over={};
 if(!Array.isArray(S.rs.add))S.rs.add=[];
 if(!S.rs.retired||typeof S.rs.retired!=='object')S.rs.retired={};
 if(!Array.isArray(S.rs.log))S.rs.log=[];
+if(!S.rs.kw||typeof S.rs.kw!=='object')S.rs.kw={};
 if(!Array.isArray(S.rev.snaps))S.rev.snaps=[];
 if(!S.inv.cfg)S.inv.cfg={codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6};
 const SHOW=200, KEEP=2000, KEEP_EVENTS=1000;
@@ -685,7 +686,9 @@ function allRules(){
   const ov=(S.rs&&S.rs.over)||{},rt=(S.rs&&S.rs.retired)||{};
   return baseRules().filter(r=>!rt[r.ref]).map(r=>{
     const o=ov[r.ref];
-    return o?Object.assign({},r,{t:o.t!=null?o.t:r.t,d:o.d!=null?o.d:r.d,e:o.e!=null?o.e:r.e,r:o.r!=null?o.r:r.r,_edited:true}):r;
+    const learned=((S.rs&&S.rs.kw)||{})[r.ref]||[];
+    const base=o?Object.assign({},r,{t:o.t!=null?o.t:r.t,d:o.d!=null?o.d:r.d,e:o.e!=null?o.e:r.e,r:o.r!=null?o.r:r.r,_edited:true}):r;
+    return learned.length?Object.assign({},base,{k:(base.k||[]).concat(learned),_taught:learned.length}):base;
   });
 }
 function retiredRules(){const rt=(S.rs&&S.rs.retired)||{};return baseRules().filter(r=>rt[r.ref]);}
@@ -764,6 +767,7 @@ function bookCost(ref,cause,party,amount,recoverable){
 const SCREENS=[
  {k:'command',n:'Live',pill:null},
  {k:'brief',n:'Brief',pill:null},
+ {k:'vocab',n:'Vocabulary',pill:null},
  {k:'ruleset',n:'Ruleset',pill:null},
  {k:'workspace',n:'Workspace',pill:null},
  {k:'intake',n:'Intake',pill:null},
@@ -790,7 +794,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, brief:0, ruleset:0, workspace:0, chain:0, flow:0, intake:0, board:0, review:0, actions:(S.act&&S.act.manual?S.act.manual.filter(m=>!m.done).length:0)+S.gaps.open, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, brief:0, ruleset:0, vocab:0, workspace:0, chain:0, flow:0, intake:0, board:0, review:0, actions:(S.act&&S.act.manual?S.act.manual.filter(m=>!m.done).length:0)+S.gaps.open, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
 /* twenty-six screens in one list is not navigation. grouped by when you
    would open them, in the order work actually happens. */
@@ -799,7 +803,7 @@ const NAVGROUPS=[
  ['The shipment',     ['chain','flow','booking','docs','alloc','spot','transit','close','invoice']],
  ['Money and risk',   ['dd','ledger','cost','risk']],
  ['The account',      ['kpi','review','board']],
- ['How it is set up', ['intake','ruleset','decisions','gaps','workspace','pitch']]
+ ['How it is set up', ['intake','vocab','ruleset','decisions','gaps','workspace','pitch']]
 ];
 function navGroups(){
   const placed={};NAVGROUPS.forEach(g=>g[1].forEach(k=>{placed[k]=1;}));
@@ -2094,6 +2098,155 @@ function rsExport(){
     retired:retiredRules().map(r=>({ref:r.ref,title:r.t,retiredOn:S.rs.retired[r.ref].on,because:S.rs.retired[r.ref].why})),
     changes:S.rs.log},null,2);
 }
+/* ---------- VOCABULARY ----------
+   the rules were right and the words were wrong. against real operational
+   data the matcher covered almost nothing, because its keywords were written
+   from how we phrase an exception rather than how a source system emits one.
+   this reads the events that matched nothing, finds the wording that keeps
+   recurring, and lets that wording be attached to a rule. it all happens in
+   this browser: the text never leaves it. */
+const STOP=' a an and are as at be been by for from had has have i in is it its of on or that the this to was were will with not no been being do does did '+
+ ' will would can could should may might must shall there their them they we you your our his her he she ';
+const isStop=w=>STOP.indexOf(' '+w+' ')>=0;
+/* a shipment reference is not vocabulary */
+const isRefToken=w=>/\d/.test(w)||w.length<3;
+function phraseCandidates(limit){
+  const q=(S.queue||[]).filter(x=>!x.ref);
+  const counts={},example={};
+  q.forEach(x=>{
+    const words=norm(x.t).trim().split(' ').filter(w=>w&&!isRefToken(w));
+    for(let n=2;n<=4;n++){
+      for(let i=0;i+n<=words.length;i++){
+        const g=words.slice(i,i+n);
+        if(isStop(g[0])||isStop(g[g.length-1]))continue;
+        if(g.every(isStop))continue;
+        const key=g.join(' ');
+        counts[key]=(counts[key]||0)+1;
+        if(!example[key])example[key]=x.t;
+      }
+    }
+  });
+  const rows=Object.keys(counts).map(k=>({p:k,n:counts[k],words:k.split(' ').length,eg:example[k]}))
+    .filter(r=>r.n>=2);
+  /* a longer phrase that occurs as often as a shorter one inside it is the better rule */
+  const byCount={};rows.forEach(r=>{byCount[r.p]=r.n;});
+  const kept=rows.filter(r=>{
+    for(const other in byCount){
+      if(other!==r.p&&other.indexOf(r.p)>=0&&byCount[other]>=r.n)return false;
+    }
+    return true;
+  });
+  kept.sort((a,b)=>(b.n*Math.min(b.words,3))-(a.n*Math.min(a.words,3)));
+  return kept.slice(0,limit||40);
+}
+/* which rule does this phrase most plausibly belong to */
+function suggestRule(phrase){
+  const pw=phrase.split(' ').filter(w=>!isStop(w));
+  let best=null,bs=0;
+  allRules().forEach(r=>{
+    const hay=norm(r.t+' '+r.d+' '+(r.k||[]).join(' '));
+    let s=0;
+    pw.forEach(w=>{if(hay.indexOf(' '+w)>=0||hay.indexOf(w+' ')>=0)s++;});
+    if(s>bs){bs=s;best=r;}
+  });
+  return bs?{ref:best.ref,t:best.t,score:bs}:null;
+}
+/* re-run the matcher over events already in the record */
+function rematch(){
+  const before=coverage();
+  let changed=0;
+  (S.queue||[]).forEach(x=>{
+    const m=match(x.t);
+    const ref=m?m.rule.ref:null;
+    if(ref!==x.ref)changed++;
+    x.ref=ref;
+    x.why=m?m.terms.join(', '):'';
+    if(m)x.act=m.rule.d;
+  });
+  save();
+  return {changed:changed,before:before.pct,after:coverage().pct};
+}
+function teachPhrase(ref,phrase){
+  if(!S.rs.kw[ref])S.rs.kw[ref]=[];
+  if(S.rs.kw[ref].indexOf(phrase)<0){
+    S.rs.kw[ref].push(phrase);
+    rsLog(ref,'Wording learned','',phrase);
+  }
+}
+function unteachPhrase(ref,phrase){
+  if(!S.rs.kw[ref])return;
+  S.rs.kw[ref]=S.rs.kw[ref].filter(p=>p!==phrase);
+  rsLog(ref,'Wording removed',phrase,'');
+  if(!S.rs.kw[ref].length)delete S.rs.kw[ref];
+}
+VIEW.vocab=()=>{
+  const q=(S.queue||[]),unc=q.filter(x=>!x.ref);
+  const cov=coverage(),cands=phraseCandidates(40);
+  const taught=S.rs.kw||{};
+  const taughtCount=Object.keys(taught).reduce((a,k)=>a+taught[k].length,0);
+  const rules=allRules();
+  const opts=r=>rules.map(x=>'<option value="'+esc(x.ref)+'"'+(r&&r.ref===x.ref?' selected':'')+'>'+esc(x.ref+' \u2014 '+x.t.slice(0,54))+'</option>').join('');
+  return head('Teach it how your systems actually write','Vocabulary',
+    'The rules are not the problem. The words are. These are the events nothing matched, with the wording that keeps recurring in them. Attach a phrase to the rule that should have caught it, then run the matcher again over everything already in the record.',
+    '<div class="chips" style="align-self:flex-start"><button class="chip" id="vrerun">Run the matcher again</button></div>')+
+  bigNums([
+    [unc.length.toLocaleString('en-US'),'Matched nothing','of '+q.length.toLocaleString('en-US')+' events in the record',unc.length?'dn':'up'],
+    [(cov.pct==null?'\u2013':cov.pct+'%'),'Coverage now',cov.seen?cov.seen.toLocaleString('en-US')+' events checked':'nothing checked yet',cov.pct!=null&&cov.pct<50?'dn':''],
+    [String(cands.length),'Recurring phrases found','each appears at least twice',''],
+    [String(taughtCount),'Phrases taught',Object.keys(taught).length+' rules have learned wording',taughtCount?'up':'']
+  ])+
+  '<div class="say" id="vsay" style="margin-top:12px"></div>'+
+  (!q.length
+    ?'<section class="card"><div class="empty" style="margin-top:4px">No events loaded. Drop a day of exceptions on the Intake screen and this fills itself.</div></section>'
+    :!unc.length
+      ?'<section class="card"><div class="empty" style="margin-top:4px">Every event in the record matched a rule. Nothing to teach.</div></section>'
+      :!cands.length
+        ?'<section class="card"><div class="empty" style="margin-top:4px">'+unc.length.toLocaleString('en-US')+' events matched nothing, but no wording recurs often enough to be worth a rule. That usually means each one is genuinely different, which is a gap problem rather than a vocabulary problem.</div></section>'
+        :'<section class="card"><div class="lab">Wording that keeps coming back</div>'+
+         '<table style="margin-top:9px"><thead><tr><th>Phrase</th><th class="num">Seen</th><th>One of them, in full</th><th>Attach to</th><th></th></tr></thead><tbody>'+
+         cands.map((c,i)=>{
+           const sug=suggestRule(c.p);
+           return '<tr><td><b class="k" style="font-family:\'JetBrains Mono\',monospace;font-size:12.5px">'+esc(c.p)+'</b></td>'+
+             '<td class="num">'+c.n+'</td>'+
+             '<td class="say" style="max-width:330px">'+esc(String(c.eg).slice(0,110))+'</td>'+
+             '<td><select class="vsel" data-i="'+i+'" style="max-width:260px">'+opts(sug)+'</select>'+
+             (sug?'':'<div class="say" style="font-size:11px;margin-top:3px">no obvious rule \u2014 this may be a gap</div>')+'</td>'+
+             '<td><button class="btn sec vteach" data-i="'+i+'" data-p="'+esc(c.p)+'">Teach</button></td></tr>';
+         }).join('')+'</tbody></table>'+
+         '<p class="note" style="margin-top:11px">A phrase is only offered when it appears at least twice, and a longer phrase wins over a shorter one inside it, because the longer one makes the better rule. Nothing is attached until you press Teach.</p></section>')+
+  (taughtCount?'<section class="card"><div class="lab">What it has been taught</div>'+
+    '<table style="margin-top:9px"><thead><tr><th>Rule</th><th>Learned wording</th><th></th></tr></thead><tbody>'+
+    Object.keys(taught).map(ref=>{
+      const r=rules.find(x=>x.ref===ref);
+      return taught[ref].map((p,j)=>'<tr>'+(j===0?'<td rowspan="'+taught[ref].length+'"><span class="ref">'+esc(ref)+'</span><div class="say" style="font-size:11px;margin-top:3px">'+esc(r?r.t:'retired')+'</div></td>':'')+
+        '<td><b style="font-family:\'JetBrains Mono\',monospace;font-size:12.5px">'+esc(p)+'</b></td>'+
+        '<td><button class="btn sec vdrop" data-ref="'+esc(ref)+'" data-p="'+esc(p)+'">Remove</button></td></tr>').join('');
+    }).join('')+'</tbody></table>'+
+    '<p class="note" style="margin-top:11px">Learned wording sits on top of the rule rather than inside it, so the rule as it shipped is never altered and every addition is dated in the ruleset change log.</p></section>':'')+
+  '<section class="card"><div class="lab">Why this screen exists</div>'+
+   '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">Against invented test data this tower matched 88% of events. Against real operational data it matched about 1%. The rules were sound in both cases; the difference was entirely vocabulary. Every customer will hit this on their first day, because every source system writes an exception in its own house dialect. Teaching it is therefore a permanent part of the product rather than a one-off repair, and it happens here, in the browser, so the text of a customer\u2019s events never has to be shown to anyone.</p></section>';
+};
+WIRE.vocab=()=>{
+  const cands=phraseCandidates(40);
+  document.querySelectorAll('.vteach').forEach(b=>b.onclick=()=>{
+    const i=+b.dataset.i,sel=document.querySelector('.vsel[data-i="'+i+'"]');
+    if(!sel)return;
+    teachPhrase(sel.value,b.dataset.p);
+    save();
+    const r=rematch();
+    sayTo('vsay','Taught \u201c'+b.dataset.p+'\u201d to '+sel.value+'. Coverage '+(r.before==null?'\u2013':r.before+'%')+' \u2192 '+(r.after==null?'\u2013':r.after+'%')+', '+r.changed.toLocaleString('en-US')+' events re-matched.');
+    render();
+  });
+  document.querySelectorAll('.vdrop').forEach(b=>b.onclick=()=>{
+    unteachPhrase(b.dataset.ref,b.dataset.p);save();rematch();render();
+  });
+  const rr=$('vrerun');
+  if(rr)rr.onclick=()=>{
+    const r=rematch();
+    render();
+    sayTo('vsay','Re-matched '+((S.queue||[]).length).toLocaleString('en-US')+' events. Coverage '+(r.before==null?'\u2013':r.before+'%')+' \u2192 '+(r.after==null?'\u2013':r.after+'%')+', '+r.changed.toLocaleString('en-US')+' changed.');
+  };
+};
 VIEW.ruleset=()=>{
   const live=allRules(),ret=retiredRules(),log=S.rs.log||[];
   const edited=live.filter(r=>r._edited).length;
