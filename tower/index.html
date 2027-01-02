@@ -1163,7 +1163,11 @@ function trackMap(rag){
       'where the cargo is now, worked out from how much of the transit has elapsed, not a satellite fix</span></div>';
 
   const have={risk:(S.risk||[]).length};
-  const filter='<div class="chips" style="margin-bottom:10px">'+MAPLAYERS.map(l=>{
+  const coarse=Object.keys(L.ports).filter(n=>n.length<=3).length;
+  const filter='<div class="chips" style="margin-bottom:10px">'+
+    '<button class="chip" id="wxscan">Check weather and hazards</button>'+
+    '<span class="say" id="wxsay" style="align-self:center;margin-left:8px"></span>'+
+    '</div><div class="chips" style="margin-bottom:10px">'+MAPLAYERS.map(l=>{
     const off=(l[0]==='risk'&&!have.risk);
     return '<button class="chip maplayer'+(mapOn(l[0])&&!off?' on':'')+'" data-layer="'+l[0]+'"'+(off?' disabled title="nothing loaded for this yet"':'')+
       ' aria-pressed="'+(mapOn(l[0])&&!off)+'">'+esc(l[1])+(off?' \u00b7 no data':'')+'</button>';
@@ -1171,6 +1175,7 @@ function trackMap(rag){
 
   const moving=T.rows.filter(r=>r.frac!=null).length;
   const note='<p class="note" style="margin-top:8px">'+
+    (coarse?'<b class="k">'+coarse+'</b> of the places on this map are two or three character codes, which are countries rather than ports. A storm warning against one of those covers a whole country and means very little. Map a real port column on Intake and every layer here sharpens at once. ':'')+
     T.rows.length.toLocaleString('en-US')+' shipments on '+laneKeys.length.toLocaleString('en-US')+' lanes. '+
     moving.toLocaleString('en-US')+' have enough dates to place on their lane'+(moving>900?', of which the first 900 are drawn':'')+'.'+
     (T.miss&&T.miss.length?' '+T.miss.length.toLocaleString('en-US')+' could not be drawn at all, because the origin or destination did not resolve to a place the map knows. They are counted everywhere else.':'')+
@@ -1183,6 +1188,18 @@ function trackMap(rag){
     risk+lanes+ends+dots+'</svg>'+key+note+'</section>';
 }
 function wireMap(){
+  const wx=$('wxscan');
+  if(wx)wx.onclick=async()=>{
+    sayTo('wxsay','looking...');
+    try{
+      const a=await weatherScan(),b=await quakeScan();
+      if(!S.mapf)S.mapf={};
+      S.mapf.risk=true;
+      save();
+      sayTo('wxsay',a.added+' weather warnings and '+b.added+' earthquakes against '+a.looked+' places');
+      render();
+    }catch(e){ sayTo('wxsay','could not reach the feed: '+(e.message||'no answer')); }
+  };
   document.querySelectorAll('.maplayer').forEach(b=>{
     if(b.disabled)return;
     b.onclick=()=>{
@@ -4690,6 +4707,87 @@ function evRun(src){
   return added;
 }
 let evFromDelays=false;
+/* ---------- WHAT THE PAGE CAN FETCH FOR ITSELF ----------
+   a browser may only call a site that permits it. shipping news and the
+   commercial congestion feeds do not, and no code gets round that without
+   a server. weather and natural hazards do permit it, free and without a
+   key, so those two the tower watches by itself. everything else arrives
+   through the watched folder from a scan that runs elsewhere. */
+const WX_WIND_WATCH=60, WX_WIND_SEVERE=100, WX_RAIN_WATCH=80;
+function placesInUse(){
+  const out={};
+  (((S.tr||{}).rows)||[]).forEach(r=>{
+    [r.origin,r.dest].forEach(n=>{
+      const nm=String(n==null?'':n).trim();
+      if(!nm)return;
+      const xy=placeXY(nm);
+      if(xy&&!out[nm])out[nm]=xy;
+    });
+  });
+  return out;
+}
+function dropAuto(kind){ S.risk=(S.risk||[]).filter(r=>r.auto!==kind); }
+async function weatherScan(){
+  const used=placesInUse(),names=Object.keys(used);
+  if(!names.length)return {added:0,looked:0,note:'no places to look at'};
+  const lat=names.map(n=>used[n][1]).join(','),lon=names.map(n=>used[n][0]).join(',');
+  const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+
+    '&daily=wind_speed_10m_max,precipitation_sum&forecast_days=5&timezone=UTC');
+  if(!r.ok)throw new Error('the weather service answered '+r.status);
+  const j=await r.json(),list=Array.isArray(j)?j:[j];
+  dropAuto('weather');
+  let added=0;
+  list.forEach((f,i)=>{
+    const name=names[i],d=f&&f.daily;
+    if(!d||!d.time)return;
+    d.time.forEach((day,k)=>{
+      const w=Number(d.wind_speed_10m_max&&d.wind_speed_10m_max[k]);
+      const mm=Number(d.precipitation_sum&&d.precipitation_sum[k]);
+      let what=null,sev=null;
+      if(isFinite(w)&&w>=WX_WIND_SEVERE){what='Severe wind forecast, '+Math.round(w)+' km/h';sev='High';}
+      else if(isFinite(w)&&w>=WX_WIND_WATCH){what='Gale force wind forecast, '+Math.round(w)+' km/h';sev='Medium';}
+      else if(isFinite(mm)&&mm>=WX_RAIN_WATCH){what='Heavy rain forecast, '+Math.round(mm)+' mm';sev='Medium';}
+      if(!what)return;
+      const days=dayDiff(day,today());
+      S.risk.unshift({where:name,what:what,when:day,days:days==null?0:days,sev:sev,
+        source:'Open-Meteo',auto:'weather'});
+      added++;
+    });
+  });
+  S.risk=S.risk.slice(0,600);
+  return {added:added,looked:names.length};
+}
+async function quakeScan(){
+  const used=placesInUse(),names=Object.keys(used);
+  if(!names.length)return {added:0,looked:0};
+  const r=await fetch('https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson');
+  if(!r.ok)throw new Error('the earthquake feed answered '+r.status);
+  const j=await r.json();
+  dropAuto('quake');
+  let added=0;
+  (j.features||[]).forEach(f=>{
+    const c=f&&f.geometry&&f.geometry.coordinates;
+    if(!c)return;
+    const mag=f.properties&&f.properties.mag;
+    let near=null,best=1e9;
+    names.forEach(n=>{
+      const xy=used[n];
+      /* rough great-circle, good enough to say near or not */
+      const dx=(c[0]-xy[0])*Math.cos((c[1]+xy[1])/2*Math.PI/180)*111;
+      const dy=(c[1]-xy[1])*111;
+      const km=Math.sqrt(dx*dx+dy*dy);
+      if(km<best){best=km;near=n;}
+    });
+    if(!near||best>700)return;
+    const when=f.properties&&f.properties.time?new Date(f.properties.time):null;
+    S.risk.unshift({where:near,what:'Magnitude '+(mag==null?'?':mag)+' earthquake '+Math.round(best)+' km away',
+      when:when?when.getFullYear()+'-'+D2(when.getMonth()+1)+'-'+D2(when.getDate()):'',
+      days:0,sev:(mag>=6?'High':'Medium'),source:'USGS',auto:'quake'});
+    added++;
+  });
+  S.risk=S.risk.slice(0,600);
+  return {added:added,looked:names.length};
+}
 /* ---------- THE ROUTING GUIDE ----------
    a rate card says what a lane should cost. a routing guide says who was
    supposed to carry it. the gap between that and who actually did is where
