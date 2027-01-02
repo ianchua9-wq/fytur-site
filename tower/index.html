@@ -2136,6 +2136,7 @@ WIRE.workspace=()=>{
 
 /* ---------- THE RULESET ---------- */
 let rsEdit=null;
+let rsJump=null;   /* a rule just written elsewhere, to be scrolled to on arrival */
 function rsOrigin(ref){
   if((S.rs.add||[]).some(r=>r.ref===ref))return 'Written here';
   if((S.gaps.adopted||[]).some(r=>r.ref===ref))return 'Adopted from a real event';
@@ -2348,7 +2349,7 @@ WIRE.vocab=()=>{
     save();
     const r=rematch();
     save();
-    rsEdit=made.ref;
+    rsEdit=made.ref;rsJump=made.ref;
     sayTo('vsay','Wrote '+made.ref+' \u201c'+made.title+'\u201d from that wording. Coverage '+
       (r.before==null?'\u2013':r.before+'%')+' \u2192 '+(r.after==null?'\u2013':r.after+'%')+
       '. Now say what is to be done about it.');
@@ -2414,6 +2415,14 @@ VIEW.ruleset=()=>{
    '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">The whole argument of this tower is that control towers fail on who is allowed to decide, not on data. A ruleset nobody at the customer can read, change or take away with them is the same failure wearing a different coat. So the rules are editable here, every change is dated against the wording it replaced, retiring is reversible, and the entire set exports as one file that can be put in front of a lawyer or handed to the next provider.</p></section>';
 };
 WIRE.ruleset=()=>{
+  /* a rule written from the Vocabulary screen used to arrive below the fold,
+     leaving the operator to hunt for the thing they had just created. */
+  if(rsJump){
+    const b=document.querySelector('.rsed[data-ref="'+rsJump+'"]');
+    const row=b?(b.closest('tr')||b):null;
+    if(row&&row.scrollIntoView)row.scrollIntoView({block:'center'});
+    rsJump=null;
+  }
   document.querySelectorAll('.rsed').forEach(b=>b.onclick=()=>{rsEdit=(rsEdit===b.dataset.ref)?null:b.dataset.ref;render();});
   document.querySelectorAll('.rsre').forEach(b=>b.onclick=()=>{
     const ref=b.dataset.ref,why=S.rs.retired[ref]?S.rs.retired[ref].why:'';
