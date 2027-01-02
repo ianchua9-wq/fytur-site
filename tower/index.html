@@ -579,6 +579,11 @@ const LS=wsKey(WS.active);
 const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],rs:{over:{},add:[],retired:{},log:[],kw:{}},bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},hist:[],own:{},upd:{},esc:{},in:{log:[],chat:[],seen:{}},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
+/* dates that were stored before the tower could read them are repaired in
+   place on load. an ISO date passes through unchanged, so this is safe to
+   run every time and nobody has to reload a file to benefit. */
+if(S.tr&&Array.isArray(S.tr.rows)&&S.tr.rows.length)
+  fixDates(S.tr.rows,['etd','promised','eta','need','atd','ata','bl','booked','confirmed']);
 if(!S.own||typeof S.own!=='object')S.own={};
 if(!S.upd||typeof S.upd!=='object')S.upd={};
 if(!S.esc||typeof S.esc!=='object')S.esc={};
