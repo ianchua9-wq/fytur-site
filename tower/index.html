@@ -3057,7 +3057,9 @@ function ragDetail(s){
   const parties=Object.keys(s.parties);
   if(parties.length)rows+=line('Party at fault',esc(parties.join(', ')));
   rows+=line('Who has it',s.owner?(esc(s.owner.who)+' <span class="say">accepted '+esc(s.owner.on)+'</span>'):'<span class="badge a">nobody yet</span>');
-  rows+=line('Last update',last?(esc(last.on)+' \u00b7 '+esc(String(last.text).slice(0,160))):'<span class="badge a">none sent</span>');
+  const due=!last||last.on!==today();
+  rows+=line('Last update',(last?(esc(last.on)+' \u00b7 '+esc(String(last.text).slice(0,160))):'<span class="badge a">none sent</span>')+
+    (due&&s.state!=='green'?' <span class="badge a">update due</span>':''));
   rows+=line('Costing',(s.cost.accruing?ragUsd(s.cost.accruing)+' accruing'+(s.cost.perDay?', '+ragUsd(s.cost.perDay)+' a day':''):'nothing the tower can compute')+
     (s.cost.incurred?' \u00b7 '+ragUsd(s.cost.incurred)+' already booked':''));
   return '<tr><td colspan="5" style="background:var(--panel2)">'+
@@ -3067,6 +3069,10 @@ function ragDetail(s){
     '<input id="ragwho" value="'+esc(s.owner?s.owner.who:'')+'" placeholder="A person, not a department">'+
     '<label style="margin-top:9px;display:block">Update for the customer</label>'+
     '<textarea id="ragtext" style="min-height:56px" placeholder="What has moved since the last one. Sent daily until it goes green."></textarea>'+
+    '<label style="margin-top:9px;display:block">Impact on the customer</label>'+
+    '<input id="ragimpact" value="'+esc(s.esc&&s.esc.impact||'')+'" placeholder="What it costs them if nothing changes">'+
+    '<label style="margin-top:9px;display:block">Solution</label>'+
+    '<input id="ragfix" value="'+esc(s.esc&&s.esc.fix||'')+'" placeholder="What is being done about it">'+
     (s.esc?'':'<label style="margin-top:9px;display:block">Escalate to</label>'+
       '<input id="ragto" placeholder="Who it goes to when it stops being the tower to handle">'+
       '<label style="margin-top:9px;display:block">Decision due</label>'+
@@ -3097,6 +3103,11 @@ VIEW.command=()=>{
   const pick=k=>ships.filter(s=>s.state===k);
   const G=pick('green'),A=pick('amber'),R=pick('red');
   const sum=(arr,k)=>arr.reduce((n,s)=>n+(s.cost[k]||0),0);
+  /* no demurrage or ledger rows means the tower cannot price any of this.
+     printing USD 0 would read as nothing was spent, which is a different
+     claim entirely and a false one. */
+  const priced=((S.dd||[]).length+(S.ledger||[]).length)>0;
+  const money=(n,word)=>priced?(ragUsd(n)+' '+word):'no cost data loaded';
   const h=head('Every shipment, by what it needs from you','Live',
     'One colour per shipment, taken from its worst leg. Cost appears on all three bands, because money spent cleanly is a result too.',
     '<div class="chips" style="align-self:flex-start"><a class="chip" href="#wall">Open the operations wall</a></div>');
@@ -3104,16 +3115,16 @@ VIEW.command=()=>{
     return h+'<section class="card"><div class="empty">No shipments loaded yet. Drop a file on the Intake screen and they will appear here, one row each, coloured by what is open against them.</div></section>';
   return h+
     '<div class="row3">'+
-      ragBand('Green','green',G.length,'nothing open against them',ragUsd(sum(G,'incurred'))+' spent cleanly')+
-      ragBand('Amber','amber',A.length,'stuck, and somebody owns it',ragUsd(sum(A,'accruing'))+' accruing')+
-      ragBand('Red','red',R.length,'already escalated',ragUsd(sum(R,'accruing')+sum(R,'incurred'))+' incurred')+
+      ragBand('Green','green',G.length,'nothing open against them',money(sum(G,'incurred'),'spent cleanly'))+
+      ragBand('Amber','amber',A.length,'stuck, and somebody owns it',money(sum(A,'accruing'),'accruing'))+
+      ragBand('Red','red',R.length,'already escalated',money(sum(R,'accruing')+sum(R,'incurred'),'incurred'))+
     '</div>'+
     (R.length?ragTable('Red \u00b7 escalated',R,'red',40):'')+
     (A.length?ragTable('Amber \u00b7 stuck',A,'amber',40):'')+
     '<section class="card"><div class="lab">What the colours rest on</div>'+
     '<p class="say" style="margin-top:8px">A shipment is amber while anything is open against it and red once it has been escalated, so red is past tense: by the time a customer sees it, somebody has already been told. Green is not proof that nothing went wrong, only that nothing is open now.</p>'+
     (A.filter(s=>!s.owner).length?'<p class="note" style="margin-top:10px"><b class="k">'+A.filter(s=>!s.owner).length+'</b> amber shipments have nobody against them. Amber means somebody owns it, so those are amber in name only until you assign them.</p>':'')+
-    (A.filter(s=>!s.updates.length).length?'<p class="note" style="margin-top:8px"><b class="k">'+A.filter(s=>!s.updates.length).length+'</b> have had no update written. The promise of amber is a daily update until it clears.</p>':'')+
+    (A.filter(s=>!s.updates.length||s.updates[0].on!==today()).length?'<p class="note" style="margin-top:8px"><b class="k">'+A.filter(s=>!s.updates.length||s.updates[0].on!==today()).length+'</b> are owed an update today. The promise of amber is a daily one until it clears.</p>':'')+
     '</section>';
 };
 WIRE.command=()=>{
@@ -3129,6 +3140,10 @@ WIRE.command=()=>{
     if(!who&&!txt){sayTo('ragsay','Name who has it, or write an update.');return;}
     if(who){ if(!S.own)S.own={}; S.own[ref]={who:who,on:today()}; }
     if(txt){ if(!S.upd)S.upd={}; S.upd[ref]=[{on:today(),text:txt,by:S.who||''}].concat(S.upd[ref]||[]).slice(0,60); }
+    if(S.esc&&S.esc[ref]){
+      const im=($('ragimpact')&&$('ragimpact').value||'').trim(),fx=($('ragfix')&&$('ragfix').value||'').trim();
+      S.esc[ref].impact=im;S.esc[ref].fix=fx;
+    }
     save();render();
   };
   const up=$('ragup');
@@ -3137,7 +3152,9 @@ WIRE.command=()=>{
     if(!to){sayTo('ragsay','Escalation goes to a person. Name them.');return;}
     const due=($('ragdue')&&$('ragdue').value||'').trim();
     if(!S.esc)S.esc={};
-    S.esc[ref]={to:to,on:today(),due:due,by:S.who||''};
+    S.esc[ref]={to:to,on:today(),due:due,by:S.who||'',
+      impact:($('ragimpact')&&$('ragimpact').value||'').trim(),
+      fix:($('ragfix')&&$('ragfix').value||'').trim()};
     if(!S.upd)S.upd={};
     S.upd[ref]=[{on:today(),text:'Escalated to '+to+(due?', decision due '+due:''),by:S.who||''}].concat(S.upd[ref]||[]).slice(0,60);
     save();render();
