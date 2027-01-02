@@ -582,51 +582,56 @@ const LS=wsKey(WS.active);
 const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],rs:{over:{},add:[],retired:{},log:[],kw:{}},bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},hist:[],own:{},upd:{},esc:{},mapf:{},in:{log:[],chat:[],seen:{}},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
-/* dates that were stored before the tower could read them are repaired in
-   place on load. an ISO date passes through unchanged, so this is safe to
-   run every time and nobody has to reload a file to benefit. */
-if(S.tr&&Array.isArray(S.tr.rows)&&S.tr.rows.length)
-  fixDates(S.tr.rows,['etd','promised','eta','need','atd','ata','bl','booked','confirmed']);
-if(!S.own||typeof S.own!=='object')S.own={};
-if(!S.upd||typeof S.upd!=='object')S.upd={};
-if(!S.esc||typeof S.esc!=='object')S.esc={};
-if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
-if(!Array.isArray(S.bk.list))S.bk.list=[];
-if(!S.bk.tmpl||typeof S.bk.tmpl!=='object')S.bk.tmpl={};
-if(!S.al||typeof S.al!=='object')S.al={rows:[]};
-if(!Array.isArray(S.al.rows))S.al.rows=[];
-if(!S.sp||typeof S.sp!=='object')S.sp={reqs:[]};
-if(!Array.isArray(S.sp.reqs))S.sp.reqs=[];
-if(!S.kpi||typeof S.kpi!=='object')S.kpi={agreed:{}};
-if(!S.kpi.agreed||typeof S.kpi.agreed!=='object')S.kpi.agreed={};
-if(!S.tr||typeof S.tr!=='object')S.tr={rows:[],opts:[]};
-if(!Array.isArray(S.tr.rows))S.tr.rows=[];
-if(!Array.isArray(S.tr.opts))S.tr.opts=[];
-if(!S.cl||typeof S.cl!=='object')S.cl={rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}};
-if(!Array.isArray(S.cl.rows))S.cl.rows=[];
-if(!S.cl.cfg)S.cl.cfg={demFree:5,demRate:150,detFree:5,detRate:95};
-if(!S.inv||typeof S.inv!=='object')S.inv={lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}};
-if(!Array.isArray(S.inv.lines))S.inv.lines=[];
-if(!Array.isArray(S.inv.paid))S.inv.paid=[];
-if(!S.act||typeof S.act!=='object')S.act={manual:[],meta:{}};
-if(!Array.isArray(S.act.manual))S.act.manual=[];
-if(!S.act.meta||typeof S.act.meta!=='object')S.act.meta={};
-if(!S.tar||typeof S.tar!=='object')S.tar={rows:[],total:0};
-if(!Array.isArray(S.tar.rows))S.tar.rows=[];
-if(!S.in||typeof S.in!=='object')S.in={log:[]};
-if(!Array.isArray(S.in.chat))S.in.chat=[];
-if(!S.in.seen||typeof S.in.seen!=='object')S.in.seen={};
-if(!Array.isArray(S.in.log))S.in.log=[];
-if(!S.rev||typeof S.rev!=='object')S.rev={snaps:[]};
-if(!Array.isArray(S.hist))S.hist=[];
-if(!S.rs||typeof S.rs!=='object')S.rs={over:{},add:[],retired:{},log:[]};
-if(!S.rs.over||typeof S.rs.over!=='object')S.rs.over={};
-if(!Array.isArray(S.rs.add))S.rs.add=[];
-if(!S.rs.retired||typeof S.rs.retired!=='object')S.rs.retired={};
-if(!Array.isArray(S.rs.log))S.rs.log=[];
-if(!S.rs.kw||typeof S.rs.kw!=='object')S.rs.kw={};
-if(!Array.isArray(S.rev.snaps))S.rev.snaps=[];
-if(!S.inv.cfg)S.inv.cfg={codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6};
+/* state can now arrive twice: once from the small store at boot and again
+   from the big one a moment later, so every guard has to be re-runnable. */
+function reguard(){
+  /* dates that were stored before the tower could read them are repaired in
+     place on load. an ISO date passes through unchanged, so this is safe to
+     run every time and nobody has to reload a file to benefit. */
+  if(S.tr&&Array.isArray(S.tr.rows)&&S.tr.rows.length)
+    fixDates(S.tr.rows,['etd','promised','eta','need','atd','ata','bl','booked','confirmed']);
+  if(!S.own||typeof S.own!=='object')S.own={};
+  if(!S.upd||typeof S.upd!=='object')S.upd={};
+  if(!S.esc||typeof S.esc!=='object')S.esc={};
+  if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
+  if(!Array.isArray(S.bk.list))S.bk.list=[];
+  if(!S.bk.tmpl||typeof S.bk.tmpl!=='object')S.bk.tmpl={};
+  if(!S.al||typeof S.al!=='object')S.al={rows:[]};
+  if(!Array.isArray(S.al.rows))S.al.rows=[];
+  if(!S.sp||typeof S.sp!=='object')S.sp={reqs:[]};
+  if(!Array.isArray(S.sp.reqs))S.sp.reqs=[];
+  if(!S.kpi||typeof S.kpi!=='object')S.kpi={agreed:{}};
+  if(!S.kpi.agreed||typeof S.kpi.agreed!=='object')S.kpi.agreed={};
+  if(!S.tr||typeof S.tr!=='object')S.tr={rows:[],opts:[]};
+  if(!Array.isArray(S.tr.rows))S.tr.rows=[];
+  if(!Array.isArray(S.tr.opts))S.tr.opts=[];
+  if(!S.cl||typeof S.cl!=='object')S.cl={rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}};
+  if(!Array.isArray(S.cl.rows))S.cl.rows=[];
+  if(!S.cl.cfg)S.cl.cfg={demFree:5,demRate:150,detFree:5,detRate:95};
+  if(!S.inv||typeof S.inv!=='object')S.inv={lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}};
+  if(!Array.isArray(S.inv.lines))S.inv.lines=[];
+  if(!Array.isArray(S.inv.paid))S.inv.paid=[];
+  if(!S.act||typeof S.act!=='object')S.act={manual:[],meta:{}};
+  if(!Array.isArray(S.act.manual))S.act.manual=[];
+  if(!S.act.meta||typeof S.act.meta!=='object')S.act.meta={};
+  if(!S.tar||typeof S.tar!=='object')S.tar={rows:[],total:0};
+  if(!Array.isArray(S.tar.rows))S.tar.rows=[];
+  if(!S.in||typeof S.in!=='object')S.in={log:[]};
+  if(!Array.isArray(S.in.chat))S.in.chat=[];
+  if(!S.in.seen||typeof S.in.seen!=='object')S.in.seen={};
+  if(!Array.isArray(S.in.log))S.in.log=[];
+  if(!S.rev||typeof S.rev!=='object')S.rev={snaps:[]};
+  if(!Array.isArray(S.hist))S.hist=[];
+  if(!S.rs||typeof S.rs!=='object')S.rs={over:{},add:[],retired:{},log:[]};
+  if(!S.rs.over||typeof S.rs.over!=='object')S.rs.over={};
+  if(!Array.isArray(S.rs.add))S.rs.add=[];
+  if(!S.rs.retired||typeof S.rs.retired!=='object')S.rs.retired={};
+  if(!Array.isArray(S.rs.log))S.rs.log=[];
+  if(!S.rs.kw||typeof S.rs.kw!=='object')S.rs.kw={};
+  if(!Array.isArray(S.rev.snaps))S.rev.snaps=[];
+  if(!S.inv.cfg)S.inv.cfg={codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6};
+}
+reguard();
 const SHOW=200, KEEP=2000, KEEP_EVENTS=1000;
 const KEEP_RATES=20000;
 let costSeen=0;
@@ -670,11 +675,17 @@ function histSeries(key){
   const rows=(S.hist||[]).slice().reverse();
   return {labels:rows.map(r=>r.on),points:rows.map(r=>r.k&&r.k[key]!=null?r.k[key]:null)};
 }
+let idbOk=false,idbBusy=false,idbPending=null,touched=false;
 const save=()=>{
+  touched=true;
   try{histTick();}catch(e){}
   try{fileQueueWrite();}catch(e){}
   try{wgQueueWrite();}catch(e){}
-  try{localStorage.setItem(LS,JSON.stringify(S));saveState='ok';return;}catch(e){}
+  const json=JSON.stringify(S);
+  try{queueIdbSave(json);}catch(e){}
+  if(idbOk){saveState='ok';return;}
+  /* until the big store has proved itself, the small one still stands behind it */
+  try{localStorage.setItem(LS,json);saveState='ok';return;}catch(e){}
   try{localStorage.setItem(LS,JSON.stringify(boundedState()));saveState='partial';return;}catch(e){}
   saveState='failed';
 };
@@ -1876,6 +1887,36 @@ function idbDo(mode,fn){
     const out=fn(s);t.oncomplete=()=>res(out&&out.result!==undefined?out.result:undefined);
     t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error);
   }));
+}
+/* ---------- WHERE THE TOWER KEEPS ITS OWN STATE ----------
+   localStorage hands a site about five megabytes for everything, across
+   every account it holds. three accounts of one customer filled it, and a
+   save that will not fit fails without saying so: the tower carries on
+   with what is in memory and loses it at the next reload. IndexedDB is the
+   same browser, the same machine, the same privacy and no server, with
+   room measured in hundreds of megabytes. it shares the store the file
+   handles already use, so no database upgrade runs and nothing existing
+   is disturbed. */
+const idbStateKey=()=>'state:'+WS.active;
+function idbLoadState(){return idbDo('readonly',s=>s.get(idbStateKey()));}
+function idbPutState(j){return idbDo('readwrite',s=>s.put(j,idbStateKey()));}
+function queueIdbSave(json){
+  idbPending=json;
+  if(idbBusy)return;
+  idbBusy=true;
+  (function flush(){
+    const j=idbPending;idbPending=null;
+    if(j==null){idbBusy=false;return;}
+    idbPutState(j).then(()=>idbLoadState()).then(back=>{
+      if(back&&String(back).length===j.length&&!idbOk){
+        idbOk=true;saveState='ok';
+        /* only now, with the big store written and read back, does the
+           small one let go of the space it was holding */
+        try{localStorage.removeItem(LS);}catch(e){}
+      }
+      flush();
+    }).catch(()=>{idbBusy=false;});
+  })();
 }
 const fileKey=()=>'handle:'+WS.active;
 function fileRemember(hdl){return idbDo('readwrite',s=>s.put(hdl,fileKey()));}
@@ -5640,5 +5681,22 @@ VIEW.pitch=()=>{
   '<p class="say" style="margin-top:11px;line-height:1.75;max-width:52em">This tool is built from that experience and from nothing else. No employer\u2019s system, no client\u2019s data, no one else\u2019s methodology. Every rule here was written from scratch, and every number on these screens comes from what you load into your own browser.</p></section>'+
   '<section class="card"><div class="lab">The honest limits</div><p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">There is no carrier feed, no AIS and no API. Everything arrives by paste, by file or by mailbox, which is what a first client can actually supply. Booking reads a table, not an SAP message. Documents read a table, not a scanned PDF — extraction from an unseen layout needs a model, and a model reads but never judges. Matching is literal keyword work and reports a near miss as a gap rather than forcing it into the closest rule. An adjusted arrival is a carrier date plus a number somebody owns, not a prediction. Compliance against a destination’s own requirements and against a letter of credit is not here. Risk and market are watchlists kept by hand. None of that stops the tower running; all of it is cheaper to fix once a real operation is behind it.</p></section>';
 };
+/* draw straight away from whatever the small store held, so nothing blanks,
+   then take the big store's copy the moment it answers. a change made by
+   the person in that gap wins, because they made it. */
 render();
+try{
+  idbLoadState().then(j=>{
+    if(!j){
+      try{const r=localStorage.getItem(LS);if(r)queueIdbSave(r);}catch(e){}
+      return;
+    }
+    if(touched)return;
+    try{
+      const o=JSON.parse(String(j));
+      S=Object.assign(JSON.parse(JSON.stringify(DEF)),o);
+      reguard();idbOk=true;render();
+    }catch(e){}
+  }).catch(()=>{});
+}catch(e){}
 </script></body></html>
