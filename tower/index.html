@@ -704,6 +704,27 @@ function histSeries(key){
   return {labels:rows.map(r=>r.on),points:rows.map(r=>r.k&&r.k[key]!=null?r.k[key]:null)};
 }
 let idbOk=false,idbBusy=false,idbPending=null,touched=false;
+/* save() returns before the browser's big store has finished writing, which
+   is fine everywhere except immediately before a reload: the page dies with
+   the write still in flight and the work is gone. anything that reloads has
+   to wait for this one instead. */
+function saveNow(){
+  touched=true;
+  try{histTick();}catch(e){}
+  try{fileQueueWrite();}catch(e){}
+  try{wgQueueWrite();}catch(e){}
+  const json=JSON.stringify(S);
+  return idbPutState(json).then(()=>{
+    if(!idbOk){idbOk=true;try{localStorage.removeItem(LS);}catch(e){}}
+    saveState='ok';
+  }).catch(()=>{
+    try{localStorage.setItem(LS,json);saveState='ok';}
+    catch(e){
+      try{localStorage.setItem(LS,JSON.stringify(boundedState()));saveState='partial';}
+      catch(e2){saveState='failed';}
+    }
+  });
+}
 const save=()=>{
   touched=true;
   try{histTick();}catch(e){}
@@ -2348,7 +2369,8 @@ WIRE.workspace=()=>{
     if(n===null||!n.trim())return;
     let slug=slugify(n);while(WS.list.some(w=>w.slug===slug))slug=slug+'-2';
     WS.list.push({slug:slug,name:n.trim(),created:today()});WS.active=slug;wsSave();location.reload();};
-  document.querySelectorAll('.wsgo').forEach(b=>b.onclick=()=>{save();WS.active=b.dataset.slug;wsSave();location.reload();});
+  document.querySelectorAll('.wsgo').forEach(b=>b.onclick=()=>{
+    saveNow().then(()=>{WS.active=b.dataset.slug;wsSave();location.reload();});});
   document.querySelectorAll('.wsrn').forEach(b=>b.onclick=()=>{
     const w=WS.list.find(x=>x.slug===b.dataset.slug);if(!w)return;
     const n=prompt('Rename this account',''+w.name);
@@ -2392,7 +2414,9 @@ WIRE.workspace=()=>{
     const o=JSON.parse(t);
     if(!o||o.kind!=='fytur-control-tower-state')throw new Error('That is not a tower file. Expected one exported from this screen.');
     if(!confirm('Replace everything in "'+wsName()+'" with the file exported on '+(o.exported||'an unknown date')+'?\n\nThis does not merge.'))return;
-    S=Object.assign(JSON.parse(JSON.stringify(DEF)),o.state||{});save();location.reload();
+    S=Object.assign(JSON.parse(JSON.stringify(DEF)),o.state||{});
+    reguard();
+    saveNow().then(()=>location.reload());
   });
   wireJson('rsin',t=>{
     const r=rsImportFrom(JSON.parse(t));
