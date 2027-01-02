@@ -1066,10 +1066,32 @@ function trackMap(rag){
           (r.eta?'\narriving '+r.eta:'')+(r.s.need?'\nrequired on site '+r.s.need:'')+'\n'+r.st.t)+'</title></circle>';
     }
   });
-  return '<svg class="worldmap" viewBox="0 42 '+W+' 372" role="img" aria-label="Shipment tracking map showing '+rows.length+' shipments in transit">'+
+  /* the map carried three separate encodings and explained none of them.
+     mode is drawn twice over, as arc height and as a dash pattern, which
+     nobody can be expected to work out by looking. */
+  const swatch=(c,t)=>'<span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px">'+
+    '<span style="width:10px;height:10px;border-radius:50%;background:var(--'+c+')"></span>'+esc(t)+'</span>';
+  const lineOf=(dash,t)=>'<span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px">'+
+    '<svg width="26" height="8" aria-hidden="true"><path d="M0 4H26" stroke="var(--faint)" stroke-width="1.5" fill="none"'+
+    (dash?' stroke-dasharray="'+dash+'"':'')+'/></svg>'+esc(t)+'</span>';
+  const key='<div class="say" style="margin-top:10px;line-height:2.1">'+
+    (rag?(swatch('green','Green')+swatch('amber','Amber')+swatch('red','Red'))
+        :(swatch('green','On time')+swatch('amber','Tight')+swatch('red','Will miss the date')))+
+    '<br>'+lineOf('','Sea')+lineOf('6 5','Air')+lineOf('9 4','Road')+lineOf('2 3','Rail')+
+    '<span class="say">lane arcs higher the faster the mode</span>'+
+    '<br><span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px">'+
+      '<span style="width:6px;height:6px;border-radius:50%;background:var(--faint)"></span>a port or place</span>'+
+    '<span style="display:inline-flex;align-items:center;gap:6px">'+
+      '<span style="width:11px;height:11px;border-radius:50%;background:var(--faint);border:2px solid var(--panel)"></span>'+
+      'where the cargo is now, estimated from how much of the transit has elapsed, not a satellite fix</span></div>';
+  const note=(T.miss&&T.miss.length?'<p class="note" style="margin-top:8px">'+T.miss.length.toLocaleString('en-US')+
+      ' shipment'+(T.miss.length===1?'':'s')+' could not be drawn, because the origin or destination did not resolve to a place the map knows. They are counted everywhere else.</p>':'')+
+    (T.rows.length>rows.length?'<p class="note" style="margin-top:6px">Showing the first '+rows.length+' of '+T.rows.length.toLocaleString('en-US')+'.</p>':'');
+  return '<section class="card"><div class="lab">Where they are</div>'+
+    '<svg class="worldmap" viewBox="0 42 '+W+' 372" role="img" aria-label="Shipment tracking map showing '+rows.length+' shipments in transit">'+
     '<path d="'+WORLD+'" fill="var(--mapland)" stroke="var(--mapline)" stroke-width=".5"/>'+
     '<path d="'+grat.join('')+'" stroke="var(--mapgrat)" stroke-width=".5" fill="none"/>'+
-    lanes+ends+dots+'</svg>';
+    lanes+ends+dots+'</svg>'+key+note+'</section>';
 }
 function worldMap(){
   const W=1000,H=500,prj=(lon,lat)=>[(lon+180)/360*W,(90-lat)/180*H];
@@ -1550,7 +1572,7 @@ VIEW.wall=()=>{
        esc((x.esc&&x.esc.impact)||(x.open[0]&&String(x.open[0].t).slice(0,90))||'no impact written yet')+'</span></div></div>').join('')+'</div>'
        :'<div class="empty" style="margin-top:14px">Nothing is escalated. Red is past tense here: it appears only once somebody has been told.</div>')+
    '</div>'+
-   ((S.tr&&S.tr.rows||[]).length?'<div class="wp full"><h4>Where they are</h4>'+
+   ((S.tr&&S.tr.rows||[]).length?'<div class="wp full">'+
      trackMap((function(){const m={};W.forEach(x=>{m[x.ref]=x.state;});return m;})())+'</div>':'')+
    '<div class="wp"><h4>The day\'s triage</h4>'+
      donut([['Worked',worked,'var(--green)'],['Waiting on a decision',held,'var(--amber)'],['No rule covers',nocover,'var(--red)']],
