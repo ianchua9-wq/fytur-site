@@ -1166,7 +1166,8 @@ function trackMap(rag){
   const coarse=Object.keys(L.ports).filter(n=>n.length<=3).length;
   const filter='<div class="chips" style="margin-bottom:10px">'+
     '<button class="chip" id="wxscan">Check weather and hazards</button>'+
-    '<span class="say" id="wxsay" style="align-self:center;margin-left:8px"></span>'+
+    '<span class="say" id="wxsay" style="align-self:center;margin-left:8px">'+
+      esc((S.wx&&S.wx.said)?S.wx.said+' Checked '+(S.wx.on===today()?'today at '+S.wx.at+' UTC':'on '+S.wx.on)+'.':'')+'</span>'+
     '</div><div class="chips" style="margin-bottom:10px">'+MAPLAYERS.map(l=>{
     const off=(l[0]==='risk'&&!have.risk);
     return '<button class="chip maplayer'+(mapOn(l[0])&&!off?' on':'')+'" data-layer="'+l[0]+'"'+(off?' disabled title="nothing loaded for this yet"':'')+
@@ -1202,9 +1203,11 @@ function wireMap(){
       parts.push(b.added?b.added+' earthquake'+(b.added===1?'':'s')+' near your places'
                         :'none of the '+(b.inFeed||0)+' earthquakes in the feed are close'+(b.nearestKm?', nearest '+b.nearestKm.toLocaleString('en-US')+' km':''));
       S.wx={on:today(),at:new Date().toISOString().slice(11,16),looked:a.looked,
-        warnings:a.added,quakes:b.added,windiest:a.windiest,windiestAt:a.windiestAt};
+        warnings:a.added,quakes:b.added,windiest:a.windiest,windiestAt:a.windiestAt,
+        said:'Looked at '+a.looked+' places. '+parts.join('. ')+'.'};
       save();
-      sayTo('wxsay','Looked at '+a.looked+' places. '+parts.join('. ')+'.');
+      /* the note is kept in state, not written into the page, because the
+         render that follows would wipe anything written straight to the DOM */
       render();
     }catch(e){ sayTo('wxsay','could not reach the feed: '+(e.message||'no answer')); }
   };
