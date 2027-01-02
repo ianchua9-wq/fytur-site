@@ -4193,34 +4193,88 @@ function csRun(src){
   costRows=rows.length>KEEP_RATES?rows.slice(0,KEEP_RATES):rows;
   sayTo('csay','');return costRows.length;
 }
+/* ---------- WHERE THE EXCEPTIONS ACTUALLY ARE ----------
+   an operational report carries two different things. a milestone column
+   says where a shipment got to, and normal milestones are not exceptions:
+   they should match no rule, and for a long time their failure to match
+   was read as the ruleset being wrong. the exceptions live in the delay
+   columns, which carry a written reason, a code and the party at fault,
+   and which a report usually repeats once per leg. */
+const LEGMAX=8;
+function delayCols(head){
+  const legRe=/\b(?:tt|leg|t)\s*([1-9])\b/i;
+  const find=re=>{
+    const out={};
+    head.forEach((h,i)=>{
+      if(!re.test(h))return;
+      const m=h.match(legRe);
+      const leg=m?+m[1]:0;
+      if(leg<=LEGMAX&&out[leg]===undefined)out[leg]=i;
+    });
+    return out;
+  };
+  return {reason:find(/reason\s*of\s*delay|delay\s*reason/i),
+          code:find(/delay\s*code/i),
+          party:find(/delay\s*responsib/i)};
+}
+function legName(n){return n?('Leg '+n):'Whole shipment';}
 function evRun(src){
   const txt=valOf('qin',src);
   const p=parseCSV(txt,MAXROWS);
-  let lines=[];
+  let recs=[],fromDelays=false;
   if(p&&p.rows.length>1){
     const head=p.rows[0].map(x=>String(x||'').trim());
     const ri=pickCol(head,p.rows,[/\bref(erence)?\b/i,/shipment/i,/container/i,/\bawb\b/i],'Events \u00b7 Reference');
-    const ei=pickCol(head,p.rows,[/latest\s*event/i,/\bevent\b/i,/exception/i,/status/i,/remark/i,/description/i,/comment/i],'Events \u00b7 Event or status');
-    if(ei>=0)lines=p.rows.slice(1).map(r=>String(ri>=0?r[ri]||'':'')+' | '+String(r[ei]||'')).filter(l=>l.replace(/[|\s]/g,'').length);
+    const dc=delayCols(head);
+    const legs=Object.keys(dc.reason).map(Number).sort((a,b)=>a-b);
+    if(legs.length){
+      fromDelays=true;
+      const val=(r,i)=>i===undefined||i<0?'':String(r[i]==null?'':r[i]).trim();
+      p.rows.slice(1).forEach(r=>{
+        legs.forEach(L=>{
+          const t=val(r,dc.reason[L]);
+          if(!t)return;
+          recs.push({id:val(r,ri)||'\u2014',t:t,leg:legName(L),
+                     code:val(r,dc.code[L]),party:val(r,dc.party[L])});
+        });
+      });
+      PICKLOG.push({label:'Events \u00b7 Reason for delay',
+        col:legs.map(L=>head[dc.reason[L]]).join(', '),i:dc.reason[legs[0]],by:'tower',
+        st:{distinct:recs.length,med:0,fill:1,rows:p.rows.length-1}});
+    }else{
+      const ei=pickCol(head,p.rows,[/latest\s*event/i,/\bevent\b/i,/exception/i,/status/i,/remark/i,/description/i,/comment/i],'Events \u00b7 Event or status');
+      if(ei>=0)p.rows.slice(1).forEach(r=>{
+        const t=String(r[ei]==null?'':r[ei]).trim();
+        if(t)recs.push({id:String(ri>=0?(r[ri]==null?'':r[ri]):'').trim()||'\u2014',t:t,leg:'',code:'',party:''});
+      });
+    }
   }
-  if(!lines.length)lines=parseLines(txt);
-  const totalLines=lines.length;
-  if(lines.length>KEEP_EVENTS)lines=lines.slice(0,KEEP_EVENTS);
-  keepNote('events',lines.length,totalLines);
-  let added=0;
-  lines.forEach(l=>{
+  if(!recs.length)recs=parseLines(txt).map(l=>{
     const c=splitCols(l);
-    const id=c.length>1?c[0]:('EV-'+String(S.queue.length+added+1).padStart(3,'0'));
-    const t=c.length>1?c.slice(1).join(' ').trim():l.trim();
-    if(!t)return;
-    const m=match(t);
-    S.queue.unshift({id:id||'\u2014',t:t,ref:m?m.rule.ref:null,why:m?m.terms.join(', '):'',act:m?m.rule.d:holding('n','n'),
-      who:m?(/customer/i.test(m.rule.d)?'Customer':'The tower'):'Raise as gap',done:false});
+    return c.length>1?{id:c[0],t:c.slice(1).join(' ').trim(),leg:'',code:'',party:''}
+                     :{id:'',t:l.trim(),leg:'',code:'',party:''};
+  }).filter(x=>x.t);
+  const totalRecs=recs.length;
+  if(recs.length>KEEP_EVENTS)recs=recs.slice(0,KEEP_EVENTS);
+  keepNote('events',recs.length,totalRecs);
+  let added=0;
+  recs.forEach(x=>{
+    if(!x.t)return;
+    const m=match(x.t);
+    const q={id:x.id||('EV-'+String(S.queue.length+added+1).padStart(3,'0')),t:x.t,
+      ref:m?m.rule.ref:null,why:m?m.terms.join(', '):'',act:m?m.rule.d:holding('n','n'),
+      who:m?(/customer/i.test(m.rule.d)?'Customer':'The tower'):'Raise as gap',done:false};
+    if(x.leg)q.leg=x.leg;
+    if(x.code)q.code=x.code;
+    if(x.party)q.party=x.party;
+    S.queue.unshift(q);
     added++;
   });
   if(added)S.sample=false;
+  evFromDelays=fromDelays;
   return added;
 }
+let evFromDelays=false;
 const SCHEMAS=[
  {k:'booking',n:'Booking file',screen:'booking',go:'#booking',must:/cargo\s*ready|\bcrd\b|goods\s*ready|booking\s*(ref|no|number)/i,
   sig:[/cargo\s*ready|\bcrd\b/i,/consignee/i,/shipper|consignor/i],
@@ -4278,7 +4332,7 @@ const SCHEMAS=[
           ['rate','Rate',[/\brate\b/i,/price/i,/\busd\b/i]],['vol','Volume',[/volume/i,/\bteu\b/i,/\bfeu\b/i]]],
   run:t=>csRun(t)},
  {k:'events',n:'Shipment status or exception report',screen:'events',go:'#queue',
-  sig:[/exception|latest\s*event|\bevent\b/i,/status|remark|comment|milestone/i,/description|narrative/i],
+  sig:[/exception|latest\s*event|\bevent\b/i,/status|remark|comment|milestone/i,/description|narrative|reason\s*of\s*delay/i],
   fields:[['ref','Reference',[/\bref(erence)?\b/i,/shipment/i,/container/i]],
           ['event','Event or status',[/\bevent\b/i,/exception/i,/status/i,/remark/i,/description/i]]],
   run:t=>evRun(t)}
