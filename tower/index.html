@@ -99,6 +99,9 @@ tbody tr.warm td{background:var(--amberbg)}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
 .chip{font:inherit;font-size:12px;color:var(--mute);background:var(--soft);border:1px solid var(--line);border-radius:14px;padding:5px 11px;cursor:pointer}
 .chip:hover{color:var(--ink);border-color:var(--faint)}
+.chip.on{color:var(--ink);border-color:var(--ink);background:var(--panel2)}
+.chip[disabled]{opacity:.45;cursor:default}
+.chip[disabled]:hover{color:var(--mute);border-color:var(--line)}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
 .seg button{font:inherit;font-size:12.5px;padding:6px 15px;border:0;background:var(--panel);color:var(--mute);cursor:pointer}
 .seg button+button{border-left:1px solid var(--line)}
@@ -576,7 +579,7 @@ if(!WS.list.some(w=>w.slug===WS.active))WS.active=WS.list[0].slug;
 function wsSave(){try{localStorage.setItem(WSK,JSON.stringify(WS));}catch(e){}}
 function wsName(){const w=WS.list.find(x=>x.slug===WS.active);return w?w.name:'First account';}
 const LS=wsKey(WS.active);
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],rs:{over:{},add:[],retired:{},log:[],kw:{}},bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},hist:[],own:{},upd:{},esc:{},in:{log:[],chat:[],seen:{}},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],rs:{over:{},add:[],retired:{},log:[],kw:{}},bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},hist:[],own:{},upd:{},esc:{},mapf:{},in:{log:[],chat:[],seen:{}},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
 /* dates that were stored before the tower could read them are repaired in
@@ -1037,66 +1040,141 @@ function trackRows(){
   });
   return {rows:out,unplaced:miss};
 }
+/* ---------- THE MAP ----------
+   it used to draw the first sixty shipments and stop, which on a real
+   account is three per cent of the operation and looks like the whole of
+   it. lanes are aggregated instead: every shipment is represented, each
+   lane once, its width standing for how much moves on it and its colour
+   for the worst shipment on it. */
+const MAPLAYERS=[['lanes','Lanes'],['dots','Where cargo is now'],['ports','Ports'],['risk','Risk areas'],['empty','Empty containers']];
+const mapOn=k=>{const f=S.mapf||{};return f[k]===undefined?true:!!f[k];};
+const RANK={green:1,amber:2,red:3};
+const PORTCOL={o:'#378ADD',d:'#7F77DD',b:'#1D9E75'};
+function trackLayers(rag){
+  const T=trackRows(),lanes={},ports={};
+  T.rows.forEach(r=>{
+    const st=(rag&&rag[String(r.s.ref)])||(r.st.k==='miss'?'red':r.st.k==='tight'?'amber':'green');
+    const key=(r.s.origin||'?')+'\u2192'+(r.s.dest||'?');
+    if(!lanes[key])lanes[key]={a:r.a,b:r.b,n:0,mode:r.s.mode,worst:'green',o:r.s.origin,d:r.s.dest};
+    const L=lanes[key];L.n++;
+    if((RANK[st]||1)>(RANK[L.worst]||1))L.worst=st;
+    const add=(name,xy,role)=>{
+      if(!name)return;
+      if(!ports[name])ports[name]={xy:xy,o:0,d:0};
+      ports[name][role]++;
+    };
+    add(r.s.origin,r.a,'o');add(r.s.dest,r.b,'d');
+  });
+  return {T:T,lanes:lanes,ports:ports};
+}
 function trackMap(rag){
   const W=1000,H=500,prj=(lon,lat)=>[(lon+180)/360*W,(90-lat)/180*H];
-  const T=trackRows(),rows=T.rows.slice(0,60);
+  const L=trackLayers(rag),T=L.T;
   const grat=[];
   for(let i=1;i<6;i++)grat.push('M0 '+(H/6*i).toFixed(0)+'H'+W);
   for(let i=1;i<12;i++)grat.push('M'+(W/12*i).toFixed(0)+' 0V'+H);
-  const col=k=>k==='miss'?'var(--red)':k==='tight'?'var(--amber)':k==='ok'?'var(--green)':'var(--blue)';
-  let lanes='',ends='',dots='';
-  const seen={};
-  rows.forEach(r=>{
-    const a=prj(r.a[0],r.a[1]),b=prj(r.b[0],r.b[1]),md=modeArc(r.s.mode);
-    const dx=b[0]-a[0],dy=b[1]-a[1];
-    const cx=(a[0]+b[0])/2-dy*md[2],cy=(a[1]+b[1])/2+dx*md[2];
-    /* on the Live screen the dot carries the shipment's own colour, so the
-       map and the bands never disagree. elsewhere it falls back to transit. */
-    const rc=rag&&rag[String(r.s.ref)];
-    const c=rc?('var(--'+rc+')'):col(r.st.k);
-    lanes+='<path class="lane" fill="none" stroke="'+c+'" stroke-opacity=".5" stroke-dasharray="'+(md[3]||'')+'" stroke-width="1.5" d="M'+a[0].toFixed(1)+' '+a[1].toFixed(1)+'Q'+cx.toFixed(1)+' '+cy.toFixed(1)+' '+b[0].toFixed(1)+' '+b[1].toFixed(1)+'"><title>'+esc(r.s.ref+' \u00b7 '+(r.s.origin||'?')+' to '+(r.s.dest||'?')+' \u00b7 '+md[0])+'</title></path>';
-    [[a,r.s.origin],[b,r.s.dest]].forEach(p=>{
-      const key=p[0][0].toFixed(0)+','+p[0][1].toFixed(0);
-      if(seen[key])return;seen[key]=1;
-      ends+='<circle cx="'+p[0][0].toFixed(1)+'" cy="'+p[0][1].toFixed(1)+'" r="2.6" fill="var(--faint)"><title>'+esc(p[1]||'')+'</title></circle>';
-    });
-    if(r.frac!=null){
-      /* point on the quadratic at t, which is where the cargo is now */
+  const laneKeys=Object.keys(L.lanes);
+  const maxN=laneKeys.reduce((m,k)=>Math.max(m,L.lanes[k].n),1);
+  let lanes='',ends='',dots='',risk='',empties='';
+
+  if(mapOn('lanes'))laneKeys.forEach(k=>{
+    const x=L.lanes[k],a=x.a,b=x.b,md=modeArc(x.mode);
+    const A=prj(a[0],a[1]),B=prj(b[0],b[1]);
+    const dx=B[0]-A[0],dy=B[1]-A[1];
+    const cx=(A[0]+B[0])/2-dy*md[2],cy=(A[1]+B[1])/2+dx*md[2];
+    const w=(0.8+2.6*Math.sqrt(x.n/maxN)).toFixed(2);
+    lanes+='<path class="lane" fill="none" stroke="var(--'+x.worst+')" stroke-opacity=".55" stroke-dasharray="'+(md[3]||'')+'" stroke-width="'+w+'" d="M'+A[0].toFixed(1)+' '+A[1].toFixed(1)+'Q'+cx.toFixed(1)+' '+cy.toFixed(1)+' '+B[0].toFixed(1)+' '+B[1].toFixed(1)+'"><title>'+
+      esc((x.o||'?')+' to '+(x.d||'?')+'  \u00b7  '+x.n+' shipment'+(x.n===1?'':'s')+'  \u00b7  '+md[0]+'\nworst on this lane: '+x.worst)+'</title></path>';
+  });
+
+  if(mapOn('ports'))Object.keys(L.ports).forEach(name=>{
+    const p=L.ports[name],XY=prj(p.xy[0],p.xy[1]);
+    const role=p.o&&p.d?'b':(p.o?'o':'d');
+    const r=(2.2+Math.min(2.6,Math.sqrt((p.o+p.d))/4)).toFixed(1);
+    ends+='<circle cx="'+XY[0].toFixed(1)+'" cy="'+XY[1].toFixed(1)+'" r="'+r+'" fill="'+PORTCOL[role]+'" fill-opacity=".9"><title>'+
+      esc(name+'\n'+(p.o?p.o+' leaving':'')+(p.o&&p.d?'  \u00b7  ':'')+(p.d?p.d+' arriving':''))+'</title></circle>';
+  });
+
+  if(mapOn('dots')){
+    const moving=T.rows.filter(r=>r.frac!=null);
+    const cap=900,shown=moving.slice(0,cap);
+    shown.forEach(r=>{
+      const md=modeArc(r.s.mode),A=prj(r.a[0],r.a[1]),B=prj(r.b[0],r.b[1]);
+      const dx=B[0]-A[0],dy=B[1]-A[1];
+      const cx=(A[0]+B[0])/2-dy*md[2],cy=(A[1]+B[1])/2+dx*md[2];
       const t=r.frac,mt=1-t;
-      const x=mt*mt*a[0]+2*mt*t*cx+t*t*b[0];
-      const y=mt*mt*a[1]+2*mt*t*cy+t*t*b[1];
-      dots+='<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="4.6" fill="'+c+'" stroke="var(--panel)" stroke-width="1.5">'+
+      const x=mt*mt*A[0]+2*mt*t*cx+t*t*B[0];
+      const y=mt*mt*A[1]+2*mt*t*cy+t*t*B[1];
+      const rc=(rag&&rag[String(r.s.ref)])||(r.st.k==='miss'?'red':r.st.k==='tight'?'amber':'green');
+      dots+='<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="3.4" fill="var(--'+rc+')" stroke="var(--panel)" stroke-width="1">'+
         '<title>'+esc(r.s.ref+'  \u00b7  '+(r.s.mode||'')+'  \u00b7  '+(r.s.origin||'?')+' to '+(r.s.dest||'?')+
           (r.s.vessel?'  \u00b7  '+r.s.vessel:'')+'\n'+Math.round(t*100)+'% of the transit elapsed'+
           (r.eta?'\narriving '+r.eta:'')+(r.s.need?'\nrequired on site '+r.s.need:'')+'\n'+r.st.t)+'</title></circle>';
-    }
+    });
+  }
+
+  if(mapOn('risk'))(S.risk||[]).forEach(rk=>{
+    const pt=placeXY(rk.where);
+    if(!pt)return;
+    const XY=prj(pt[0],pt[1]);
+    risk+='<circle cx="'+XY[0].toFixed(1)+'" cy="'+XY[1].toFixed(1)+'" r="13" fill="var(--amber)" fill-opacity=".16" stroke="var(--amber)" stroke-width="1" stroke-dasharray="3 3">'+
+      '<title>'+esc(String(rk.what||'')+'\n'+String(rk.where||'')+(rk.days!=null?'\nin '+rk.days+' days':''))+'</title></circle>';
   });
-  /* the map carried three separate encodings and explained none of them.
-     mode is drawn twice over, as arc height and as a dash pattern, which
-     nobody can be expected to work out by looking. */
+
+  if(mapOn('empty'))(S.cl&&S.cl.rows||[]).forEach(c=>{
+    if(c.empty)return;                       /* already back, nothing owed */
+    const pt=placeXY(c.dest||c.origin);
+    if(!pt)return;
+    const XY=prj(pt[0],pt[1]);
+    empties+='<rect x="'+(XY[0]-2.4).toFixed(1)+'" y="'+(XY[1]-2.4).toFixed(1)+'" width="4.8" height="4.8" fill="none" stroke="var(--mute)" stroke-width="1"><title>'+
+      esc(String(c.ref||'')+'\nempty container not yet returned')+'</title></rect>';
+  });
+
   const swatch=(c,t)=>'<span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px">'+
-    '<span style="width:10px;height:10px;border-radius:50%;background:var(--'+c+')"></span>'+esc(t)+'</span>';
+    '<span style="width:10px;height:10px;border-radius:50%;background:'+c+'"></span>'+esc(t)+'</span>';
   const lineOf=(dash,t)=>'<span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px">'+
-    '<svg width="26" height="8" aria-hidden="true"><path d="M0 4H26" stroke="var(--faint)" stroke-width="1.5" fill="none"'+
-    (dash?' stroke-dasharray="'+dash+'"':'')+'/></svg>'+esc(t)+'</span>';
+    '<svg width="26" height="8" aria-hidden="true"><path d="M0 4H26" stroke="var(--faint)" stroke-width="1.5" fill="none"'+(dash?' stroke-dasharray="'+dash+'"':'')+'/></svg>'+esc(t)+'</span>';
   const key='<div class="say" style="margin-top:10px;line-height:2.1">'+
-    (rag?(swatch('green','Green')+swatch('amber','Amber')+swatch('red','Red'))
-        :(swatch('green','On time')+swatch('amber','Tight')+swatch('red','Will miss the date')))+
-    '<br>'+lineOf('','Sea')+lineOf('6 5','Air')+lineOf('9 4','Road')+lineOf('2 3','Rail')+
-    '<span class="say">lane arcs higher the faster the mode</span>'+
-    '<br><span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px">'+
-      '<span style="width:6px;height:6px;border-radius:50%;background:var(--faint)"></span>a port or place</span>'+
+    swatch('var(--green)','Green')+swatch('var(--amber)','Amber')+swatch('var(--red)','Red')+
+    '<span class="say">lane colour is the worst shipment on it, width is how much moves on it</span><br>'+
+    swatch(PORTCOL.o,'Port things leave from')+swatch(PORTCOL.d,'Port things arrive at')+swatch(PORTCOL.b,'Both')+
+    '<span class="say">dot size is how much passes through</span><br>'+
+    lineOf('','Sea')+lineOf('6 5','Air')+lineOf('9 4','Road')+lineOf('2 3','Rail')+
+    '<span class="say">a lane arcs higher the faster the mode</span><br>'+
     '<span style="display:inline-flex;align-items:center;gap:6px">'+
-      '<span style="width:11px;height:11px;border-radius:50%;background:var(--faint);border:2px solid var(--panel)"></span>'+
-      'where the cargo is now, estimated from how much of the transit has elapsed, not a satellite fix</span></div>';
-  const note=(T.miss&&T.miss.length?'<p class="note" style="margin-top:8px">'+T.miss.length.toLocaleString('en-US')+
-      ' shipment'+(T.miss.length===1?'':'s')+' could not be drawn, because the origin or destination did not resolve to a place the map knows. They are counted everywhere else.</p>':'')+
-    (T.rows.length>rows.length?'<p class="note" style="margin-top:6px">Showing the first '+rows.length+' of '+T.rows.length.toLocaleString('en-US')+'.</p>':'');
-  return '<section class="card"><div class="lab">Where they are</div>'+
-    '<svg class="worldmap" viewBox="0 42 '+W+' 372" role="img" aria-label="Shipment tracking map showing '+rows.length+' shipments in transit">'+
+      '<span style="width:9px;height:9px;border-radius:50%;background:var(--faint);border:1px solid var(--panel)"></span>'+
+      'where the cargo is now, worked out from how much of the transit has elapsed, not a satellite fix</span></div>';
+
+  const have={risk:(S.risk||[]).length,empty:(S.cl&&S.cl.rows||[]).filter(c=>!c.empty).length};
+  const filter='<div class="chips" style="margin-bottom:10px">'+MAPLAYERS.map(l=>{
+    const off=(l[0]==='risk'&&!have.risk)||(l[0]==='empty'&&!have.empty);
+    return '<button class="chip maplayer'+(mapOn(l[0])&&!off?' on':'')+'" data-layer="'+l[0]+'"'+(off?' disabled title="nothing loaded for this yet"':'')+
+      ' aria-pressed="'+(mapOn(l[0])&&!off)+'">'+esc(l[1])+(off?' \u00b7 no data':'')+'</button>';
+  }).join('')+'</div>';
+
+  const moving=T.rows.filter(r=>r.frac!=null).length;
+  const note='<p class="note" style="margin-top:8px">'+
+    T.rows.length.toLocaleString('en-US')+' shipments on '+laneKeys.length.toLocaleString('en-US')+' lanes. '+
+    moving.toLocaleString('en-US')+' have enough dates to place on their lane'+(moving>900?', of which the first 900 are drawn':'')+'.'+
+    (T.miss&&T.miss.length?' '+T.miss.length.toLocaleString('en-US')+' could not be drawn at all, because the origin or destination did not resolve to a place the map knows. They are counted everywhere else.':'')+
+    '</p>';
+
+  return '<section class="card"><div class="lab">Where they are</div>'+filter+
+    '<svg class="worldmap" viewBox="0 42 '+W+' 372" role="img" aria-label="Map of '+T.rows.length+' shipments on '+laneKeys.length+' lanes">'+
     '<path d="'+WORLD+'" fill="var(--mapland)" stroke="var(--mapline)" stroke-width=".5"/>'+
     '<path d="'+grat.join('')+'" stroke="var(--mapgrat)" stroke-width=".5" fill="none"/>'+
-    lanes+ends+dots+'</svg>'+key+note+'</section>';
+    risk+lanes+empties+ends+dots+'</svg>'+key+note+'</section>';
+}
+function wireMap(){
+  document.querySelectorAll('.maplayer').forEach(b=>{
+    if(b.disabled)return;
+    b.onclick=()=>{
+      if(!S.mapf)S.mapf={};
+      const k=b.dataset.layer;
+      S.mapf[k]=!mapOn(k);
+      save();render();
+    };
+  });
 }
 function worldMap(){
   const W=1000,H=500,prj=(lon,lat)=>[(lon+180)/360*W,(90-lat)/180*H];
@@ -1617,6 +1695,7 @@ VIEW.wall=()=>{
   '</div></div>';
 };
 WIRE.wall=()=>{
+  wireMap();
   if(window.__wall){clearInterval(window.__wall.t);clearInterval(window.__wall.r);}
   const t=setInterval(()=>{
     if(route()!=='wall'){clearInterval(window.__wall.t);clearInterval(window.__wall.r);return;}
@@ -3183,6 +3262,7 @@ VIEW.command=()=>{
     '</section>';
 };
 WIRE.command=()=>{
+  wireMap();
   document.querySelectorAll('.ragopen').forEach(b=>b.onclick=()=>{
     ragOpen=(ragOpen===b.dataset.ref)?null:b.dataset.ref;render();
   });
