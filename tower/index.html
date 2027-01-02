@@ -579,7 +579,7 @@ if(!WS.list.some(w=>w.slug===WS.active))WS.active=WS.list[0].slug;
 function wsSave(){try{localStorage.setItem(WSK,JSON.stringify(WS));}catch(e){}}
 function wsName(){const w=WS.list.find(x=>x.slug===WS.active);return w?w.name:'First account';}
 const LS=wsKey(WS.active);
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],rs:{over:{},add:[],retired:{},log:[],kw:{}},bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},hist:[],own:{},upd:{},esc:{},mapf:{},in:{log:[],chat:[],seen:{}},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],rs:{over:{},add:[],retired:{},log:[],kw:{}},bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},hist:[],own:{},upd:{},esc:{},mapf:{},rtg:{rows:[]},in:{log:[],chat:[],seen:{}},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
 /* state can now arrive twice: once from the small store at boot and again
@@ -590,7 +590,9 @@ function reguard(){
      run every time and nobody has to reload a file to benefit. */
   if(S.tr&&Array.isArray(S.tr.rows)&&S.tr.rows.length)
     fixDates(S.tr.rows,['etd','promised','eta','need','atd','ata','bl','booked','confirmed']);
-  if(!S.own||typeof S.own!=='object')S.own={};
+  if(!S.rtg||typeof S.rtg!=='object')S.rtg={rows:[]};
+if(!Array.isArray(S.rtg.rows))S.rtg.rows=[];
+if(!S.own||typeof S.own!=='object')S.own={};
   if(!S.upd||typeof S.upd!=='object')S.upd={};
   if(!S.esc||typeof S.esc!=='object')S.esc={};
   if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
@@ -1706,6 +1708,20 @@ VIEW.wall=()=>{
      (F.laneRows.length?barsH(F.laneRows.slice(0,7).map(r=>[r[0],r[1],'var(--blue)',r[1].toLocaleString('en-US')]),{})+
        '<p class="note" style="margin-top:10px">'+(F.topLane!=null&&F.topLane>=25?'A quarter or more of everything moves on one lane. That is a single point of failure worth naming out loud.':'No single lane dominates.')+'</p>'
        :'<div class="empty" style="margin-top:14px">No main leg data loaded.</div>')+
+   '</div>'+
+   '<div class="wp"><h4>Moving off the routed carrier</h4>'+
+     (function(){
+       const R=routingCheck();
+       if(!R)return '<div class="empty" style="margin-top:14px">No routing guide loaded. Drop one in and the tower will say, lane by lane, how often the carrier that moved the cargo was not the carrier it was supposed to be.</div>';
+       if(!R.judged)return '<div class="empty" style="margin-top:14px">'+R.guideLines.toLocaleString('en-US')+' routing lines loaded, but none of them match a lane the main leg file carries, and '+R.carried.toLocaleString('en-US')+' shipments name a carrier. Nothing can be judged yet.</div>';
+       return '<div class="wrow" style="margin-top:4px">'+
+         '<div class="wkpi'+(R.pct>=95?' up':R.pct>=85?' wa':' dn')+'"><div class="n">'+R.pct+'%</div><div class="d">On the routed carrier</div><div class="s">of '+R.judged.toLocaleString('en-US')+' shipments that can be judged</div></div>'+
+         '<div class="wkpi'+(R.offCount?' dn':' up')+'"><div class="n">'+R.offCount.toLocaleString('en-US')+'</div><div class="d">Moved off contract</div><div class="s">each one a rate you did not agree</div></div>'+
+         '</div>'+
+         (R.off.length?'<div class="wlist" style="margin-top:10px">'+R.off.slice(0,5).map(o=>
+           '<div class="wli"><i class="dot" style="background:var(--red)"></i><div class="tx"><b>'+esc(o.lane)+'</b><span>'+
+           esc('routed '+o.routed+', moved on '+o.actual)+'</span></div></div>').join('')+'</div>':'');
+     })()+
    '</div>'+
    '<div class="wp"><h4>Owed an update today</h4>'+
      (function(){
@@ -3709,6 +3725,7 @@ function fixDates(rows,fields){
 const TRF=[
  ['ref','Reference',[/\bref(erence)?\b/i,/shipment/i,/container/i,/\bawb\b/i,/\bbl\b/i]],
  ['mode','Mode',[/\bmode\b/i,/mode\s*of\s*transport/i,/transport\s*(mode|type)/i,/\bmot\b/i,/shipment\s*mode/i,/service\s*(type|mode)/i]],
+ ['carrier','Carrier',[/^\s*carrier\s*$/i,/carrier\s*name/i,/shipping\s*line/i,/\bscac\b/i,/airline/i,/\blsp\b/i,/forwarder/i]],
  ['origin','Origin',[/origin/i,/\bpol\b/i,/from/i]],
  ['dest','Destination',[/destination/i,/\bpod\b/i,/\bto\b/i]],
  ['vessel','Vessel or flight',[/vessel/i,/flight/i,/voyage/i,/carrier/i]],
@@ -3844,7 +3861,7 @@ function trRun(src){
   TRF.forEach(d=>{map[d[0]]=pickCol(head,p.rows,d[2],'Main leg \u00b7 '+d[1]);});
   if(map.ref<0){sayTo('trsay','A reference column is needed.');return;}
   const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
-  const rows=p.rows.slice(1).map(r=>({ref:g(r,'ref'),mode:g(r,'mode'),origin:g(r,'origin'),dest:g(r,'dest'),
+  const rows=p.rows.slice(1).map(r=>({ref:g(r,'ref'),mode:g(r,'mode'),origin:g(r,'origin'),dest:g(r,'dest'),carrier:g(r,'carrier'),
     vessel:g(r,'vessel'),etd:g(r,'etd'),promised:g(r,'promised'),eta:g(r,'eta'),need:g(r,'need'),
     atd:g(r,'atd'),ata:g(r,'ata'),bl:g(r,'bl'),booked:g(r,'booked'),confirmed:g(r,'confirmed'),adj:0,why:''}))
     .filter(r=>r.ref);
@@ -4673,6 +4690,56 @@ function evRun(src){
   return added;
 }
 let evFromDelays=false;
+/* ---------- THE ROUTING GUIDE ----------
+   a rate card says what a lane should cost. a routing guide says who was
+   supposed to carry it. the gap between that and who actually did is where
+   4PL savings leak, and almost nobody measures it, because it needs both
+   documents in the same place at the same time. */
+const RTG=[
+ ['origin','Origin',[/^\s*origin\s*$/i,/\bpol\b/i,/origin\s*(port|country)/i,/\bfrom\b/i]],
+ ['dest','Destination',[/^\s*destination\s*$/i,/\bpod\b/i,/dest(ination)?\s*(port|country)/i,/\bto\b/i]],
+ ['carrier','Routed carrier',[/routed\s*carrier/i,/nominated/i,/awarded/i,/^\s*carrier\s*$/i,/shipping\s*line/i,/\blsp\b/i]],
+ ['mode','Mode',[/^\s*mode\b/i,/transport\s*(mode|type)/i]],
+ ['service','Service',[/service\s*level/i,/\bsla\b/i,/transit\s*time/i,/^\s*service\s*$/i]]
+];
+function rtgRun(src){
+  const p=parseCSV(String(src||''),5000);
+  if(!p||p.rows.length<2)return 0;
+  const head=p.rows[0].map(x=>String(x||'').trim());
+  const map={};RTG.forEach(d=>{map[d[0]]=pickCol(head,p.rows,d[2],'Routing \u00b7 '+d[1]);});
+  if(map.carrier<0||(map.origin<0&&map.dest<0))return 0;
+  const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
+  const rows=p.rows.slice(1).map(r=>({origin:g(r,'origin'),dest:g(r,'dest'),
+    carrier:g(r,'carrier'),mode:g(r,'mode'),service:g(r,'service')}))
+    .filter(r=>r.carrier&&(r.origin||r.dest));
+  if(!rows.length)return 0;
+  S.rtg={rows:rows.slice(0,5000)};
+  keepNote('routing',S.rtg.rows.length,rows.length);
+  return S.rtg.rows.length;
+}
+function norml(v){return String(v==null?'':v).trim().toLowerCase();}
+/* routed against actual, for every shipment that can be judged */
+function routingCheck(){
+  const guide=((S.rtg||{}).rows)||[];
+  if(!guide.length)return null;
+  const byLane={},byOrigin={};
+  guide.forEach(g=>{
+    if(g.origin&&g.dest)byLane[norml(g.origin)+'>'+norml(g.dest)]=g;
+    if(g.origin&&!byOrigin[norml(g.origin)])byOrigin[norml(g.origin)]=g;
+  });
+  let judged=0,onRoute=0;const off=[];
+  (((S.tr||{}).rows)||[]).forEach(r=>{
+    if(!r.carrier)return;
+    const g=byLane[norml(r.origin)+'>'+norml(r.dest)]||byOrigin[norml(r.origin)];
+    if(!g)return;
+    judged++;
+    if(norml(g.carrier)===norml(r.carrier))onRoute++;
+    else if(off.length<40)off.push({ref:r.ref,lane:(r.origin||'?')+' \u2192 '+(r.dest||'?'),routed:g.carrier,actual:r.carrier});
+  });
+  return {judged:judged,onRoute:onRoute,pct:judged?Math.round(onRoute/judged*100):null,
+    off:off,offCount:judged-onRoute,guideLines:guide.length,
+    carried:(((S.tr||{}).rows)||[]).filter(r=>r.carrier).length};
+}
 /* ---------- A DISRUPTION WATCHLIST ----------
    the risk list used to be typed in by hand, on the grounds that a live
    feed is an integration. it does not have to be: a daily scan that runs
@@ -4763,6 +4830,11 @@ const SCHEMAS=[
   fields:[['lane','Lane',[/\blane\b/i,/origin/i,/\bpol\b/i]],['carrier','Carrier',[/carrier/i,/forwarder/i]],
           ['rate','Rate',[/\brate\b/i,/price/i,/\busd\b/i]],['vol','Volume',[/volume/i,/\bteu\b/i,/\bfeu\b/i]]],
   run:t=>csRun(t)},
+ {k:'routing',n:'Routing guide',screen:'savings',go:'#cost',
+  must:/routed|nominated|awarded|routing|lane\s*guide/i,
+  sig:[/routed|nominated|awarded|routing/i,/carrier|shipping\s*line|\blsp\b/i,/origin|\bpol\b|lane/i],
+  fields:RTG.map(d=>[d[0],d[1],d[2]]),
+  run:t=>rtgRun(t)},
  {k:'risk',n:'Disruption watchlist',screen:'risk',go:'#risk',
   must:/disruption|typhoon|storm|congestion|strike|closure|chokepoint|watchlist|advisory/i,
   sig:[/disruption|typhoon|storm|congestion|strike|closure|chokepoint|advisory/i,
