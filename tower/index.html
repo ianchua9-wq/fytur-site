@@ -3537,8 +3537,10 @@ function toISODate(v,order){
   /* a bare number that was not a plausible serial is a quantity, a code or
      a zero. Date would happily read 0 as the year 1999. */
   if(/^\d+(\.\d+)?$/.test(s))return '';
+  /* a written date carries no timezone, so it parses to local midnight.
+     reading it back in UTC loses a day east of Greenwich. */
   const d=new Date(s);
-  if(!isNaN(d.getTime()))return d.getUTCFullYear()+'-'+D2(d.getUTCMonth()+1)+'-'+D2(d.getUTCDate());
+  if(!isNaN(d.getTime()))return d.getFullYear()+'-'+D2(d.getMonth()+1)+'-'+D2(d.getDate());
   return '';
 }
 /* a value that cannot be read is left exactly as it came, never blanked */
