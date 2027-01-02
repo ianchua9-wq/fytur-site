@@ -2136,7 +2136,11 @@ WIRE.workspace=()=>{
 
 /* ---------- THE RULESET ---------- */
 let rsEdit=null;
-let rsJump=null;   /* a rule just written elsewhere, to be scrolled to on arrival */
+let rsJump=null;
+/* the guidance used to be written into the box as its value, which reads as
+   content to keep rather than a prompt to replace. it is shown as empty now. */
+const PLACEHOLD=/^(Written from wording found in the data|Say what is to be done|Say when this leaves the tower|Say what counts as resolved)/;
+function unph(v){v=String(v==null?'':v);return PLACEHOLD.test(v.trim())?'':v;}   /* a rule just written elsewhere, to be scrolled to on arrival */
 function rsOrigin(ref){
   if((S.rs.add||[]).some(r=>r.ref===ref))return 'Written here';
   if((S.gaps.adopted||[]).some(r=>r.ref===ref))return 'Adopted from a real event';
@@ -2261,10 +2265,7 @@ function ruleFromPhrase(phrase){
   if(!g.length)return null;
   const ref=nextRuleRef();
   const title=g.join(' ').replace(/^./,c=>c.toUpperCase());
-  S.rs.add.push({ref:ref,t:title,k:g,
-    d:'Written from wording found in the data on '+today()+'. Say what is to be done.',
-    e:'Say when this leaves the tower.',
-    r:'Say what counts as resolved.'});
+  S.rs.add.push({ref:ref,t:title,k:g,d:'',e:'',r:''});
   rsLog(ref,'Written from the data','',title);
   return {ref:ref,title:title};
 }
@@ -2379,9 +2380,9 @@ VIEW.ruleset=()=>{
       (open?'<tr><td colspan="4" style="background:var(--panel2)">'+
         '<div class="lab" style="margin-bottom:8px">What this rule says</div>'+
         '<label>Title</label><input id="rst" value="'+esc(r.t)+'">'+
-        '<label style="margin-top:9px;display:block">What is to be done</label><textarea id="rsd" style="min-height:76px">'+esc(r.d)+'</textarea>'+
-        '<label style="margin-top:9px;display:block">Escalate when</label><textarea id="rse" style="min-height:52px">'+esc(r.e||'')+'</textarea>'+
-        '<label style="margin-top:9px;display:block">Counts as resolved when</label><textarea id="rsr" style="min-height:52px">'+esc(r.r||'')+'</textarea>'+
+        '<label style="margin-top:9px;display:block">What is to be done</label><textarea id="rsd" style="min-height:76px" placeholder="What the tower does when this happens. Required.">'+esc(unph(r.d))+'</textarea>'+
+        '<label style="margin-top:9px;display:block">Escalate when</label><textarea id="rse" style="min-height:52px" placeholder="What makes this stop being the tower&#39;s to handle.">'+esc(unph(r.e))+'</textarea>'+
+        '<label style="margin-top:9px;display:block">Counts as resolved when</label><textarea id="rsr" style="min-height:52px" placeholder="What has to be true before it goes green again.">'+esc(unph(r.r))+'</textarea>'+
         '<div class="btnrow"><button class="btn" id="rssave">Put this version in force</button>'+
         '<button class="btn sec" id="rsrevert">Go back to the original wording</button>'+
         '<button class="btn sec" id="rsretire">Retire this rule</button></div>'+
