@@ -251,6 +251,25 @@ body.wall .top,body.wall .stamp{display:none}
 .wgrid{flex:1 1 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border-top:1px solid var(--line)}
 .wgrid>.wp{background:var(--panel);padding:20px 22px;min-width:0;overflow:hidden}
 .wgrid>.wp.full{grid-column:1 / -1}
+/* the wall was built for a television. on a phone it stacks, the figures
+   come down to a size that still reads at arm's length, and the map keeps
+   enough height to be worth looking at. */
+@media(max-width:760px){
+ .wbar{flex-wrap:wrap;gap:10px;padding:12px 16px}
+ .wbar .wsub{flex:1 1 100%;order:3;font-size:11px}
+ .wbar .wclock{font-size:17px}
+ .wbar .wdate{font-size:10px}
+ .wgrid{grid-template-columns:1fr}
+ .wgrid>.wp{padding:16px 16px}
+ .wkpi{flex:1 1 calc(50% - 1px);padding:14px 16px}
+ .wkpi .n{font-size:30px}
+ .wkpi .d{font-size:9.5px;margin-top:7px;letter-spacing:.12em}
+ .wall svg.worldmap{min-height:210px}
+}
+@media(max-width:420px){
+ .wkpi{flex:1 1 100%}
+ .wkpi .n{font-size:34px}
+}
 .wp h4{font:600 10.5px/1 Inter,sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);margin:0 0 3px}
 .wrow{display:flex;flex-wrap:wrap;gap:1px;background:var(--line)}
 .wkpi{flex:1 1 170px;background:var(--panel);padding:19px 22px}
@@ -2039,20 +2058,33 @@ function widgetFeed(){
   const f=briefFacts(),cov=coverage(),o=shipOverview();
   return {
     v:1, account:wsName(), asOf:new Date().toISOString(),
-    headline: f.nocover||f.trMiss
-      ? [f.nocover?f.nocover+' uncovered':'' ,f.trMiss?f.trMiss+' will miss the date':''].filter(Boolean).join(' · ')
-      : (f.high.length? f.high.length+' need a decision' : 'Nothing waiting'),
+    headline: (function(){
+      const W=ragShipments();
+      const A=W.filter(x=>x.state==='amber'),R=W.filter(x=>x.state==='red');
+      const noOwner=A.filter(x=>!x.owner).length;
+      if(R.length)return R.length+' escalated';
+      if(noOwner)return noOwner+' with nobody on them';
+      if(A.length)return A.length+' stuck';
+      return 'Nothing open';
+    })(),
     service: SVC.map(s=>{const v=kpiNum()[s[0]];return {k:s[1],v:(v==null?null:(s[3]==='%'?v+'%':v+(s[3]==='d'?'d':''))),band:svcBand(s[0],v)};}).filter(x=>x.v!=null),
-    tiles:[
-      {k:'Decisions', v:String(f.high.length), tone:f.high.length?'warn':'good'},
-      {k:'No rule',      v:String(f.nocover),     tone:f.nocover?'bad':'good'},
-      {k:'Coverage',        v:(cov.pct==null?'–':cov.pct+'%'), tone:'flat'},
-      {k:'At risk',         v:money(f.atRisk).replace('USD ','$'), tone:f.atRisk?'warn':'good'},
-      {k:'Late',         v:String(f.trMiss),      tone:f.trMiss?'bad':'good'},
-      {k:'Open',         v:String(f.notClosed),   tone:f.notClosed?'warn':'good'},
-      {k:'Shipments',       v:String(o?o.tr:0),      tone:'flat'},
-      {k:'Rules',        v:String(allRules().length), tone:'flat'}
-    ],
+    tiles:(function(){
+      const W=ragShipments();
+      const G=W.filter(x=>x.state==='green').length;
+      const A=W.filter(x=>x.state==='amber'),R=W.filter(x=>x.state==='red');
+      const noOwner=A.filter(x=>!x.owner).length;
+      const owed=A.filter(x=>!x.updates.length||x.updates[0].on!==today()).length;
+      const RT=(typeof routingCheck==='function')?routingCheck():null;
+      return [
+      {k:'Green',  v:String(G),         tone:'good'},
+      {k:'Amber',  v:String(A.length),  tone:A.length?'warn':'good'},
+      {k:'Red',    v:String(R.length),  tone:R.length?'bad':'good'},
+      {k:'No owner', v:String(noOwner), tone:noOwner?'bad':'good'},
+      {k:'Owed update', v:String(owed), tone:owed?'warn':'good'},
+      {k:'At risk',  v:money(f.atRisk).replace('USD ','$'), tone:f.atRisk?'warn':'good'},
+      {k:'On route', v:(RT&&RT.pct!=null?RT.pct+'%':'–'), tone:RT&&RT.pct!=null?(RT.pct>=95?'good':'warn'):'flat'},
+      {k:'Shipments', v:String(o?o.tr:0), tone:'flat'}
+      ];})(),
     needs: f.high.slice(0,4).map(a=>({src:a.src, what:String(a.what).slice(0,70)}))
   };
 }
