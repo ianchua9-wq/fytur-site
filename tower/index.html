@@ -2327,8 +2327,8 @@ VIEW.vocab=(bare)=>{
         '<td><button class="btn sec vdrop" data-ref="'+esc(ref)+'" data-p="'+esc(p)+'">Remove</button></td></tr>').join('');
     }).join('')+'</tbody></table>'+
     '<p class="note" style="margin-top:11px">Learned wording sits on top of the rule rather than inside it, so the rule as it shipped is never altered and every addition is dated in the ruleset change log.</p></section>':'')+
-  '<section class="card"><div class="lab">Why this screen exists</div>'+
-   '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">Against invented test data this tower matched 88% of events. Against real operational data it matched about 1%. The rules were sound in both cases; the difference was entirely vocabulary. Every customer will hit this on their first day, because every source system writes an exception in its own house dialect. Teaching it is therefore a permanent part of the product rather than a one-off repair, and it happens here, in the browser, so the text of a customer\u2019s events never has to be shown to anyone.</p></section>';
+  (bare?'':'<section class="card"><div class="lab">Why this screen exists</div>'+
+   '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">Against invented test data this tower matched 88% of events. Against real operational data it matched about 1%. The rules were sound in both cases; the difference was entirely vocabulary. Every customer will hit this on their first day, because every source system writes an exception in its own house dialect. Teaching it is therefore a permanent part of the product rather than a one-off repair, and it happens here, in the browser, so the text of a customer\u2019s events never has to be shown to anyone.</p></section>');
 };
 WIRE.vocab=()=>{
   const cands=phraseCandidates(40);
@@ -2410,8 +2410,8 @@ VIEW.ruleset=(bare)=>{
      '</tbody></table>'+moreNote(Math.min(40,log.length),log.length,'changes')
      :'<div class="empty" style="margin-top:11px">Nothing has been changed yet. Every edit, retirement and restoration lands here with the wording it replaced.</div>')+
    '</section>'+
-  '<section class="card"><div class="lab">Why this screen exists</div>'+
-   '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">The whole argument of this tower is that control towers fail on who is allowed to decide, not on data. A ruleset nobody at the customer can read, change or take away with them is the same failure wearing a different coat. So the rules are editable here, every change is dated against the wording it replaced, retiring is reversible, and the entire set exports as one file that can be put in front of a lawyer or handed to the next provider.</p></section>';
+  (bare?'':'<section class="card"><div class="lab">Why this screen exists</div>'+
+   '<p class="say" style="margin-top:9px;line-height:1.75;max-width:52em">The whole argument of this tower is that control towers fail on who is allowed to decide, not on data. A ruleset nobody at the customer can read, change or take away with them is the same failure wearing a different coat. So the rules are editable here, every change is dated against the wording it replaced, retiring is reversible, and the entire set exports as one file that can be put in front of a lawyer or handed to the next provider.</p></section>');
 };
 WIRE.ruleset=()=>{
   /* a rule written from the Vocabulary screen used to arrive below the fold,
@@ -2719,9 +2719,9 @@ const GEX=["Container held at customs on an HS code discrepancy, free time expir
 VIEW.gaps=(bare)=>{
   const g=S.gaps,pct=g.events?Math.round(g.matched/g.events*100):null;
   return (bare?secHead('Try one event','Type what happened and see which rule catches it, and what the tower would do about it.',''):head('Events no rule covered','Gaps','The agent holds the reversible action and raises the gap. It does not improvise.'))+
-  tiles([['Coverage',pct===null?'–':pct+'%',g.events?g.matched+' of '+g.events+' matched a rule':'no events yet'],
+  (bare?'':tiles([['Coverage',pct===null?'–':pct+'%',g.events?g.matched+' of '+g.events+' matched a rule':'no events yet'],
          ['Rules in force',g.adopted.length?(RULES.length+' → '+(RULES.length+g.adopted.length)):String(RULES.length),g.adopted.length?g.adopted.length+' adopted from a real event':RULES.length+' at start'],
-         ['Open gaps',g.open,'raised and not yet closed']])+
+         ['Open gaps',g.open,'raised and not yet closed']]))+
   '<section class="card feed"><div class="lab">Log an event</div>'+
   '<textarea id="gev" placeholder="What happened. One or two sentences, as an operator would write it." style="font-family:inherit;font-size:14px"></textarea>'+
   '<div class="chips">'+GEX.map((x,i)=>'<button class="chip" data-gx="'+i+'">'+esc(x.length>56?x.slice(0,53)+'…':x)+'</button>').join('')+'</div>'+
