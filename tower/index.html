@@ -576,9 +576,12 @@ if(!WS.list.some(w=>w.slug===WS.active))WS.active=WS.list[0].slug;
 function wsSave(){try{localStorage.setItem(WSK,JSON.stringify(WS));}catch(e){}}
 function wsName(){const w=WS.list.find(x=>x.slug===WS.active);return w?w.name:'First account';}
 const LS=wsKey(WS.active);
-const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],rs:{over:{},add:[],retired:{},log:[],kw:{}},bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},hist:[],in:{log:[],chat:[],seen:{}},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
+const DEF={sample:false,queue:[],gaps:{events:0,matched:0,adopted:[],open:0,log:[]},dec:{i:0,calls:[]},ledger:[],risk:[],mar:[],dd:[],rs:{over:{},add:[],retired:{},log:[],kw:{}},bk:{list:[],tmpl:{}},al:{rows:[]},sp:{reqs:[]},kpi:{agreed:{}},tr:{rows:[],opts:[]},cl:{rows:[],cfg:{demFree:5,demRate:150,detFree:5,detRate:95}},act:{manual:[],meta:{}},rev:{snaps:[]},hist:[],own:{},upd:{},esc:{},in:{log:[],chat:[],seen:{}},tar:{rows:[],total:0},inv:{lines:[],paid:[],cfg:{codes:['OFR','AFR','THC','DOC','BAF','CAF','ISPS','FSC','DEM','DET','DLV','CUS'],fee:1.5,coc:6}}};
 let S=JSON.parse(JSON.stringify(DEF));
 try{const r=localStorage.getItem(LS);if(r)S=Object.assign(S,JSON.parse(r));}catch(e){}
+if(!S.own||typeof S.own!=='object')S.own={};
+if(!S.upd||typeof S.upd!=='object')S.upd={};
+if(!S.esc||typeof S.esc!=='object')S.esc={};
 if(!S.bk||typeof S.bk!=='object'){S.bk={list:[],tmpl:{}};}
 if(!Array.isArray(S.bk.list))S.bk.list=[];
 if(!S.bk.tmpl||typeof S.bk.tmpl!=='object')S.bk.tmpl={};
@@ -2979,114 +2982,173 @@ function mktWire(){
 };
 
 /* ---------- COMMAND ---------- */
+/* ---------- GREEN, AMBER, RED ----------
+   the tower used to be navigated. an operator opened booking, then transit,
+   then close-out, and held the shipment together in their head. this screen
+   holds it instead: one colour per shipment, taken from its worst leg, with
+   the money on all three bands because clean spend is a result too.
+
+   green  nothing open against it
+   amber  something is stuck, somebody owns it, the customer gets an update
+   red    it has already been escalated
+
+   red is past tense on purpose. a dashboard reports red and waits for a
+   person to notice. this one is only red once somebody has been told. */
+let ragOpen=null;
+const ragOwn =r=>((S.own||{})[r])||null;
+const ragEsc =r=>((S.esc||{})[r])||null;
+const ragUpd =r=>((S.upd||{})[r])||[];
+function refCost(ref){
+  let accruing=0,perDay=0,incurred=0;
+  (S.dd||[]).forEach(d=>{ if(String(d.ref)===ref){accruing+=(+d.exp||0);perDay+=(+d.rate||0)*(+d.qty||1);} });
+  (S.ledger||[]).forEach(l=>{ if(String(l.ref)===ref)incurred+=(+l.amt||0); });
+  return {accruing:accruing,perDay:perDay,incurred:incurred};
+}
+function ragShipments(){
+  const map={},lane={};
+  const touch=r=>{r=String(r==null?'':r).trim();if(!r)return null;
+    if(!map[r])map[r]={ref:r,legs:{},events:[],parties:{}};return map[r];};
+  (S.tr&&S.tr.rows||[]).forEach(t=>{const s=touch(t.ref);
+    if(s&&!lane[s.ref])lane[s.ref]=[t.origin,t.dest].filter(Boolean).join(' to ')+(t.mode?' \u00b7 '+t.mode:'');});
+  (S.bk&&S.bk.list||[]).forEach(b=>touch(b.f&&b.f.ref));
+  (S.queue||[]).forEach(e=>{
+    const s=touch(e.id);if(!s)return;
+    const L=e.leg||'Whole shipment';
+    if(!s.legs[L])s.legs[L]={leg:L,events:[]};
+    s.legs[L].events.push(e);s.events.push(e);
+    if(e.party)s.parties[e.party]=1;
+  });
+  return Object.keys(map).map(k=>{
+    const s=map[k],open=s.events.filter(e=>!e.done),esc=ragEsc(k);
+    s.open=open;s.lane=lane[k]||'';
+    s.cost=refCost(k);s.owner=ragOwn(k);s.esc=esc;s.updates=ragUpd(k);
+    s.state=esc?'red':(open.length?'amber':'green');
+    s.worst=null;
+    Object.keys(s.legs).forEach(L=>{ if(!s.worst&&s.legs[L].events.some(e=>!e.done))s.worst=L; });
+    return s;
+  });
+}
+function ragRule(e){
+  if(!e||!e.ref)return null;
+  return allRules().filter(r=>r.ref===e.ref)[0]||null;
+}
+const ragUsd=n=>'USD '+Math.round(n||0).toLocaleString('en-US');
+function ragBand(name,cls,n,note,cost){
+  return '<div class="tile" style="border-left:3px solid var(--'+cls+')">'+
+    '<div class="lab" style="color:var(--'+cls+')">'+esc(name)+'</div>'+
+    '<div class="n">'+n.toLocaleString('en-US')+'</div>'+
+    '<div class="d">'+esc(note)+'</div>'+
+    '<div class="d" style="margin-top:4px;color:var(--'+cls+')">'+esc(cost)+'</div></div>';
+}
+function ragDetail(s){
+  const e=s.open[0]||s.events[0]||null,rule=ragRule(e);
+  const last=s.updates[0];
+  const line=(k,v)=>'<tr><td class="say" style="width:170px;vertical-align:top">'+esc(k)+'</td><td>'+v+'</td></tr>';
+  let rows='';
+  if(s.esc){
+    rows+=line('Impact',esc(s.esc.impact||'not written'));
+    rows+=line('Solution',esc(s.esc.fix||'not written'));
+    rows+=line('Escalated to',esc(s.esc.to||'\u2014')+' on '+esc(s.esc.on||'\u2014')+
+      (s.esc.due?' \u00b7 decision due '+esc(s.esc.due):''));
+  }
+  rows+=line('Why',rule?('<span class="ref">'+esc(rule.ref)+'</span> '+esc(rule.t)):'<span class="badge a">no rule covers it</span>');
+  rows+=line('What is happening',e?esc(String(e.t||'').slice(0,240)):'\u2014');
+  if(s.worst)rows+=line('Leg that broke',esc(s.worst));
+  const parties=Object.keys(s.parties);
+  if(parties.length)rows+=line('Party at fault',esc(parties.join(', ')));
+  rows+=line('Who has it',s.owner?(esc(s.owner.who)+' <span class="say">accepted '+esc(s.owner.on)+'</span>'):'<span class="badge a">nobody yet</span>');
+  rows+=line('Last update',last?(esc(last.on)+' \u00b7 '+esc(String(last.text).slice(0,160))):'<span class="badge a">none sent</span>');
+  rows+=line('Costing',(s.cost.accruing?ragUsd(s.cost.accruing)+' accruing'+(s.cost.perDay?', '+ragUsd(s.cost.perDay)+' a day':''):'nothing the tower can compute')+
+    (s.cost.incurred?' \u00b7 '+ragUsd(s.cost.incurred)+' already booked':''));
+  return '<tr><td colspan="5" style="background:var(--panel2)">'+
+    '<table style="width:100%">'+rows+'</table>'+
+    '<div class="lab" style="margin-top:14px">Do something about it</div>'+
+    '<label style="margin-top:8px;display:block">Who has it</label>'+
+    '<input id="ragwho" value="'+esc(s.owner?s.owner.who:'')+'" placeholder="A person, not a department">'+
+    '<label style="margin-top:9px;display:block">Update for the customer</label>'+
+    '<textarea id="ragtext" style="min-height:56px" placeholder="What has moved since the last one. Sent daily until it goes green."></textarea>'+
+    (s.esc?'':'<label style="margin-top:9px;display:block">Escalate to</label>'+
+      '<input id="ragto" placeholder="Who it goes to when it stops being the tower to handle">'+
+      '<label style="margin-top:9px;display:block">Decision due</label>'+
+      '<input id="ragdue" placeholder="YYYY-MM-DD">')+
+    '<div class="btnrow"><button class="btn" id="ragsave">Record this</button>'+
+    (s.esc?'<button class="btn sec" id="ragdown">Bring it back to amber</button>'
+          :'<button class="btn sec" id="ragup">Escalate it</button>')+
+    '<span class="err" id="ragsay"></span></div></td></tr>';
+}
+function ragTable(title,list,cls,cap){
+  const shown=list.slice(0,cap);
+  return '<section class="card"><div class="lab" style="color:var(--'+cls+')">'+esc(title)+'</div>'+
+    '<table style="margin-top:9px"><thead><tr><th>Shipment</th><th>Lane</th><th>Leg</th><th>Why</th><th></th></tr></thead><tbody>'+
+    shown.map(s=>{
+      const e=s.open[0]||s.events[0],rule=ragRule(e),open=ragOpen===s.ref;
+      return '<tr><td><b>'+esc(s.ref)+'</b></td>'+
+        '<td class="say">'+esc(s.lane||'\u2014')+'</td>'+
+        '<td class="say">'+esc(s.worst||'\u2014')+'</td>'+
+        '<td>'+(rule?'<span class="ref">'+esc(rule.ref)+'</span> '+esc(rule.t.slice(0,44)):'<span class="badge a">no rule</span>')+'</td>'+
+        '<td><button class="btn sec ragopen" data-ref="'+esc(s.ref)+'">'+(open?'Close':'Open')+'</button></td></tr>'+
+        (open?ragDetail(s):'');
+    }).join('')+'</tbody></table>'+
+    (list.length>cap?'<p class="note" style="margin-top:10px">Showing the first '+cap+' of '+list.length.toLocaleString('en-US')+'.</p>':'')+
+    '</section>';
+}
 VIEW.command=()=>{
-  const c=counts(),g=S.gaps,cov=coverage(),pct=cov.pct;
-  const exposure=S.dd.reduce((a,r)=>a+r.exp,0),booked=S.ledger.reduce((a,r)=>a+r.amt,0);
-  const rec=S.ledger.filter(r=>r.rec).reduce((a,r)=>a+r.amt,0);
-  const a=S.dec.calls.filter(x=>x.verdict==='Agree').length,n=S.dec.calls.length;
-  const urgent=S.risk.filter(r=>r.days<=7).length;
-  const q=S.queue,tot=q.length;
-  const worked=q.filter(x=>x.done).length;
-  const held=q.filter(x=>!x.done&&x.ref).length;
-  const nocover=q.filter(x=>!x.done&&!x.ref).length;
-  /* the count used to be printed inside the coloured segment, which could not
-   clear contrast against a deep fill in daylight. the legend underneath
-   already carries every one of these numbers. */
-  const seg=(v,col,lab)=>v?'<i style="flex-grow:'+v+';background:'+col+'" title="'+esc(lab+': '+v)+'"></i>':'';
-  const rules=allRules(),hits={};
-  q.forEach(x=>{if(x.ref)hits[x.ref]=(hits[x.ref]||0)+1;});
-  const mx=Math.max(exposure,booked,rec,1);
-  const clExp=(S.cl.rows||[]).reduce((a,s)=>{const c=clClocks(s,S.cl.cfg);return a+c.demCost+c.detCost;},0);
-  const invDisp=(S.inv.lines||[]).length?invTotals(invVerify(S.inv.lines,S.inv.cfg)).disp:0;
-  const floatOut=(S.inv.paid||[]).filter(p=>!p.back).reduce((a,p)=>a+p.amt,0);
-  const live=[];
-  if(c.queue)live.push([c.queue+' event'+(c.queue===1?'':'s')+' open in the queue','Sorted by what closes first',0]);
-  if(c.gaps)live.push([c.gaps+' gap'+(c.gaps===1?'':'s')+' raised and not closed','No rule covers these. Nothing was improvised',0]);
-  const cal=Math.max(0,DECISIONS.length-S.dec.i);
-  if(cal)live.push([cal+' calibration case'+(cal===1?'':'s')+' not yet graded','Invented cases. Grading them says whether the ruleset matches your judgement',0]);
-  if(exposure>0)live.push([money(exposure)+' of demurrage exposure running','Free time is counting down',0]);
-  if(urgent)live.push([urgent+' watchlist event'+(urgent===1?'':'s')+' inside seven days','Hand-kept entries',0]);
-  const notClosed=(S.cl.rows||[]).filter(s=>!clState(s).closed).length;
-  if(notClosed)live.push([notClosed+' shipment'+(notClosed===1?'':'s')+' delivered but not closed','Detention runs until the empty is back',0]);
-  const bkDraft=(S.bk.list||[]).filter(b=>b.missing.length).length;
-  if(bkDraft)live.push([bkDraft+' booking'+(bkDraft===1?'':'s')+' held as a draft','A required field was missing. Nothing was inferred',0]);
-  const invRes=(S.inv.lines||[]).length?invVerify(S.inv.lines,S.inv.cfg):[];
-  const invBad=invRes.filter(r=>r.flags.length).length;
-  if(invBad)live.push([invBad+' invoice line'+(invBad===1?'':'s')+' failed the audit','Not paid. Raised and recovered',0]);
-  const trMiss=(S.tr.rows||[]).filter(s=>trState(s).k==='miss').length;
-  if(trMiss)live.push([trMiss+' shipment'+(trMiss===1?'':'s')+' missing the required date','Re-route options go to the customer costed',0]);
-  const spOpen=(S.sp.reqs||[]).filter(r=>r.awarded==null).length;
-  if(spOpen)live.push([spOpen+' spot request'+(spOpen===1?'':'s')+' open','No contracted rate on the lane',0]);
-  if(!live.length)live.push(['Nothing open','Load a day into the queue to see the tower work',1]);
-  const places=new Set();S.queue.forEach(x=>{const m=/^([A-Z]{2})[-_]/.exec(String(x.id||''));if(m&&PORTS[m[1]])places.add(m[1]);});
-  return head('Where the account stands','Live','Everything on this page is computed from what the other screens hold. Nothing is illustrative.','<a class="wbtn" href="#wall" style="text-decoration:none;align-self:flex-start;white-space:nowrap">Open the operations wall</a>')+
-  (function(){
-    const T=trackRows(),n=T.rows.length;
-    if(n){
-      const by={miss:0,tight:0,ok:0,unknown:0};T.rows.forEach(r=>{by[r.st.k]=(by[r.st.k]||0)+1;});
-      const moving=T.rows.filter(r=>r.frac!=null&&r.frac<1).length;
-      const arrived=T.rows.filter(r=>r.frac===1).length;
-      return '<section class="card mapcard"><div class="mapwrap">'+trackMap()+
-       '<div class="mapover">'+
-        '<div class="mo"><div class="n">'+n.toLocaleString('en-US')+'</div><div class="d">SHIPMENTS</div></div>'+
-        '<div class="mo"><div class="n">'+moving+'</div><div class="d">IN TRANSIT</div></div>'+
-        '<div class="mo"><div class="n" style="color:'+(by.miss?'var(--red)':'var(--green)')+'">'+by.miss+'</div><div class="d">WILL MISS THE DATE</div></div>'+
-        '<div class="mo"><div class="n">'+arrived+'</div><div class="d">ARRIVED</div></div>'+
-       '</div>'+
-       '<div class="maplegend"><span><b style="background:var(--green)"></b>clears the required date</span>'+
-        '<span><b style="background:var(--amber)"></b>clears by under two days</span>'+
-        '<span><b style="background:var(--red)"></b>misses the required date</span>'+
-        '<span><b style="background:var(--blue)"></b>no required date given</span></div>'+
-       '</div>'+
-       '<div class="mapnote">Each line is one shipment on the lane it is actually travelling, drawn from the main leg data. The filled marker is where the cargo is now, placed by how much of the transit between departure and estimated arrival has elapsed, so it is an estimate of position and not a satellite fix. Air arcs highest, ocean curves, road and rail run flat. Hover any marker for the reference, the vessel or flight, the arrival date and the date the customer requires.'+
-        (T.unplaced.length?' <b>'+T.unplaced.length+' shipment'+(T.unplaced.length===1?'':'s')+' could not be drawn</b>, because the origin or destination did not resolve to a place the map knows: '+esc(T.unplaced.slice(0,4).join(', '))+(T.unplaced.length>4?' and others':'')+'. They are counted everywhere else.':'')+
-        (T.rows.length>60?' Showing the first 60 of '+T.rows.length.toLocaleString('en-US')+'.':'')+
-       '</div></section>';
-    }
-    return '<section class="card mapcard"><div class="mapwrap">'+worldMap()+
-     '<div class="mapover">'+
-      '<div class="mo"><div class="n">'+tot+'</div><div class="d">EVENTS</div></div>'+
-      '<div class="mo"><div class="n" style="color:'+(nocover?'var(--red)':'var(--green)')+'">'+nocover+'</div><div class="d">UNCOVERED</div></div>'+
-      '<div class="mo"><div class="n">'+places.size+'</div><div class="d">LOCATIONS</div></div>'+
-      '<div class="mo"><div class="n">'+(pct===null?'\u2013':pct+'%')+'</div><div class="d">COVERAGE</div></div>'+
-     '</div>'+
-     '<div class="maplegend"><span><b style="background:var(--green)"></b>worked</span>'+
-      '<span><b style="background:var(--amber)"></b>open</span>'+
-      '<span><b style="background:var(--red)"></b>no rule</span></div>'+
-     (modeLegend()?'<div class="maplegend modes">'+modeLegend()+'</div>':'')+'</div>'+
-     '<div class="mapnote">'+(tot?'No main leg data is loaded, so this falls back to where the exceptions are. Each marker is placed from the country code in the event reference and sized by how many events it carries. Load a main leg file to track shipments on their actual lanes instead.':'Nothing is loaded. The Main leg screen takes a shipment list and this becomes a tracking map; the Events screen takes a day of exceptions.')+'</div></section>';
-  })()+
-  '<section class="card hero"><div class="heroring">'+ring(pct,116)+
-   '<div class="herolab">Rule coverage<span>'+(cov.seen?cov.seen+' events checked \u00b7 '+rules.length+' rules in force':'no events checked yet')+'</span></div></div>'+
-   '<div class="herostats">'+
-   '<div class="hs"><div class="n">'+c.queue+'</div><div class="d">open in queue</div></div>'+
-   '<div class="hs"><div class="n" style="color:'+(c.gaps?'var(--amber)':'inherit')+'">'+c.gaps+'</div><div class="d">gaps open</div></div>'+
-   '<div class="hs"><div class="n">'+Math.max(0,DECISIONS.length-S.dec.i)+'</div><div class="d">cases left to calibrate</div></div>'+
-   '<div class="hs"><div class="n">'+(n?Math.round(a/n*100)+'%':'\u2013')+'</div><div class="d">agreed with agent</div></div>'+
-   '</div></section>'+
-  '<section class="card"><div class="lab">The day\'s triage</div>'+
-  (tot?'<div class="flowbar">'+seg(worked,'var(--green)','Worked')+seg(held,'var(--amber)','Waiting')+seg(nocover,'var(--red)','No rule covers')+'</div>'+
-   '<div class="legend"><span><b style="background:var(--green)"></b>'+worked+' worked</span>'+
-   '<span><b style="background:var(--amber)"></b>'+held+' waiting on a decision</span>'+
-   '<span><b style="background:var(--red)"></b>'+nocover+' no rule covers</span></div>'
-   :'<div class="empty" style="margin-top:11px">No events loaded. The queue screen takes a pasted day, or runs a sample.</div>')+
-  '</section>'+
-  '<section class="card"><div class="lab">Which rules fired</div><div class="rulegrid">'+
-   rules.map(r=>'<div class="rc'+(hits[r.ref]?' on':'')+'"><div class="r">'+esc(r.ref)+'</div><div class="h">'+(hits[r.ref]||0)+'</div></div>').join('')+
-   '</div><p class="note" style="margin-top:11px">A lit cell caught at least one event today. A dark one is a rule the day did not need, which is not the same as a rule you can delete.</p></section>'+
-  '<section class="card"><div class="lab">Money in play</div>'+
-   ((exposure||booked||clExp||invDisp||floatOut)?
-     mbar('Demurrage exposure',exposure,mx,'var(--red)')+
-     mbar('Booked to ledger',booked,mx,'var(--ink)')+
-     mbar('Of that, recoverable',rec,mx,'var(--green)')+
-     (clExp>0?mbar('Destination clocks still running',clExp,Math.max(mx,clExp),'var(--red)'):'')+
-     (invDisp>0?mbar('Invoice lines in dispute',invDisp,Math.max(mx,invDisp),'var(--amber)'):'')+
-     (floatOut>0?mbar('Paid out, not yet recovered',floatOut,Math.max(mx,floatOut),'var(--blue)'):'')
-    :'<div class="empty" style="margin-top:11px">No cost booked yet. Exposure appears once containers are tracked on the demurrage screen, and booked cost once entries are made on the ledger.</div>')+
-   '</section>'+
-  '<section class="card"><div class="lab">What needs a person today</div><div class="stream">'+
-   live.map(x=>'<div class="si'+(x[2]?' ok':'')+'">'+esc(x[0])+'<div class="w">'+esc(x[1])+'</div></div>').join('')+
-   '</div></section>';
+  const ships=ragShipments();
+  const pick=k=>ships.filter(s=>s.state===k);
+  const G=pick('green'),A=pick('amber'),R=pick('red');
+  const sum=(arr,k)=>arr.reduce((n,s)=>n+(s.cost[k]||0),0);
+  const h=head('Every shipment, by what it needs from you','Live',
+    'One colour per shipment, taken from its worst leg. Cost appears on all three bands, because money spent cleanly is a result too.',
+    '<div class="chips" style="align-self:flex-start"><a class="chip" href="#wall">Open the operations wall</a></div>');
+  if(!ships.length)
+    return h+'<section class="card"><div class="empty">No shipments loaded yet. Drop a file on the Intake screen and they will appear here, one row each, coloured by what is open against them.</div></section>';
+  return h+
+    '<div class="row3">'+
+      ragBand('Green','green',G.length,'nothing open against them',ragUsd(sum(G,'incurred'))+' spent cleanly')+
+      ragBand('Amber','amber',A.length,'stuck, and somebody owns it',ragUsd(sum(A,'accruing'))+' accruing')+
+      ragBand('Red','red',R.length,'already escalated',ragUsd(sum(R,'accruing')+sum(R,'incurred'))+' incurred')+
+    '</div>'+
+    (R.length?ragTable('Red \u00b7 escalated',R,'red',40):'')+
+    (A.length?ragTable('Amber \u00b7 stuck',A,'amber',40):'')+
+    '<section class="card"><div class="lab">What the colours rest on</div>'+
+    '<p class="say" style="margin-top:8px">A shipment is amber while anything is open against it and red once it has been escalated, so red is past tense: by the time a customer sees it, somebody has already been told. Green is not proof that nothing went wrong, only that nothing is open now.</p>'+
+    (A.filter(s=>!s.owner).length?'<p class="note" style="margin-top:10px"><b class="k">'+A.filter(s=>!s.owner).length+'</b> amber shipments have nobody against them. Amber means somebody owns it, so those are amber in name only until you assign them.</p>':'')+
+    (A.filter(s=>!s.updates.length).length?'<p class="note" style="margin-top:8px"><b class="k">'+A.filter(s=>!s.updates.length).length+'</b> have had no update written. The promise of amber is a daily update until it clears.</p>':'')+
+    '</section>';
+};
+WIRE.command=()=>{
+  document.querySelectorAll('.ragopen').forEach(b=>b.onclick=()=>{
+    ragOpen=(ragOpen===b.dataset.ref)?null:b.dataset.ref;render();
+  });
+  if(!ragOpen)return;
+  const ref=ragOpen;
+  const sv=$('ragsave');
+  if(sv)sv.onclick=()=>{
+    const who=($('ragwho')&&$('ragwho').value||'').trim();
+    const txt=($('ragtext')&&$('ragtext').value||'').trim();
+    if(!who&&!txt){sayTo('ragsay','Name who has it, or write an update.');return;}
+    if(who){ if(!S.own)S.own={}; S.own[ref]={who:who,on:today()}; }
+    if(txt){ if(!S.upd)S.upd={}; S.upd[ref]=[{on:today(),text:txt,by:S.who||''}].concat(S.upd[ref]||[]).slice(0,60); }
+    save();render();
+  };
+  const up=$('ragup');
+  if(up)up.onclick=()=>{
+    const to=($('ragto')&&$('ragto').value||'').trim();
+    if(!to){sayTo('ragsay','Escalation goes to a person. Name them.');return;}
+    const due=($('ragdue')&&$('ragdue').value||'').trim();
+    if(!S.esc)S.esc={};
+    S.esc[ref]={to:to,on:today(),due:due,by:S.who||''};
+    if(!S.upd)S.upd={};
+    S.upd[ref]=[{on:today(),text:'Escalated to '+to+(due?', decision due '+due:''),by:S.who||''}].concat(S.upd[ref]||[]).slice(0,60);
+    save();render();
+  };
+  const dn=$('ragdown');
+  if(dn)dn.onclick=()=>{
+    if(S.esc)delete S.esc[ref];
+    if(!S.upd)S.upd={};
+    S.upd[ref]=[{on:today(),text:'Escalation closed, back to amber',by:S.who||''}].concat(S.upd[ref]||[]).slice(0,60);
+    save();render();
+  };
 };
 
 /* ---------- THE CASE ---------- */
