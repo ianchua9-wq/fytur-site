@@ -3487,6 +3487,77 @@ function clRun(src){
 }
 
 /* ---------- MAIN LEG ---------- */
+/* ---------- DATES ----------
+   a spreadsheet hands a date over in whatever the person who built it was
+   using: an Excel serial number, a slashed date in either order, or a real
+   ISO one. the tower read none of them, so every date calculation in it
+   was quietly returning nothing: transit elapsed, will-miss-the-date, the
+   demurrage clocks, on-time performance. none of it was wrong. it was
+   absent, which is harder to notice. */
+const D2=n=>String(n).padStart(2,'0');
+function excelDate(n){
+  const d=new Date(Date.UTC(1899,11,30)+Math.floor(n)*86400000);
+  return isNaN(d.getTime())?'':d.getUTCFullYear()+'-'+D2(d.getUTCMonth()+1)+'-'+D2(d.getUTCDate());
+}
+/* which way round a slashed column runs is decided by the whole column,
+   never by one value, because 03/04 tells you nothing on its own */
+function dateOrder(vals){
+  let dayFirst=0,monthFirst=0;
+  vals.forEach(v=>{
+    const m=/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/.exec(String(v||'').trim());
+    if(!m)return;
+    if(+m[1]>12)dayFirst++; else if(+m[2]>12)monthFirst++;
+  });
+  if(dayFirst>monthFirst)return 'dmy';
+  if(monthFirst>dayFirst)return 'mdy';
+  return '';
+}
+function toISODate(v,order){
+  if(v==null)return '';
+  const s=String(v).trim();
+  if(!s)return '';
+  let m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
+  if(m)return m[1]+'-'+D2(+m[2])+'-'+D2(+m[3]);
+  if(/^\d{4,6}(\.\d+)?$/.test(s)){
+    const n=Math.floor(+s);
+    if(n>=15000&&n<=80000)return excelDate(n);
+  }
+  m=/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/.exec(s);
+  if(m){
+    let a=+m[1],b=+m[2],y=+m[3];
+    if(y<100)y+=(y<70?2000:1900);
+    let mo,da;
+    if(a>12){da=a;mo=b;}
+    else if(b>12){mo=a;da=b;}
+    else if(order==='dmy'){da=a;mo=b;}
+    else {mo=a;da=b;}
+    if(mo<1||mo>12||da<1||da>31)return '';
+    return y+'-'+D2(mo)+'-'+D2(da);
+  }
+  /* a bare number that was not a plausible serial is a quantity, a code or
+     a zero. Date would happily read 0 as the year 1999. */
+  if(/^\d+(\.\d+)?$/.test(s))return '';
+  const d=new Date(s);
+  if(!isNaN(d.getTime()))return d.getUTCFullYear()+'-'+D2(d.getUTCMonth()+1)+'-'+D2(d.getUTCDate());
+  return '';
+}
+/* a value that cannot be read is left exactly as it came, never blanked */
+function fixDates(rows,fields){
+  const report={};
+  fields.forEach(f=>{
+    const vals=rows.map(r=>r[f]).filter(Boolean);
+    if(!vals.length)return;
+    const order=dateOrder(vals);
+    let read=0,kept=0;
+    rows.forEach(r=>{
+      if(!r[f])return;
+      const iso=toISODate(r[f],order);
+      if(iso){r[f]=iso;read++;}else kept++;
+    });
+    report[f]={order:order||'mdy assumed',read:read,unreadable:kept};
+  });
+  return report;
+}
 const TRF=[
  ['ref','Reference',[/\bref(erence)?\b/i,/shipment/i,/container/i,/\bawb\b/i,/\bbl\b/i]],
  ['mode','Mode',[/\bmode\b/i,/mode\s*of\s*transport/i,/transport\s*(mode|type)/i,/\bmot\b/i,/shipment\s*mode/i,/service\s*(type|mode)/i]],
@@ -3630,6 +3701,7 @@ function trRun(src){
     atd:g(r,'atd'),ata:g(r,'ata'),bl:g(r,'bl'),booked:g(r,'booked'),confirmed:g(r,'confirmed'),adj:0,why:''}))
     .filter(r=>r.ref);
   if(!rows.length){sayTo('trsay','No shipments read from that file.');return;}
+  S.tr.dates=fixDates(rows,['etd','promised','eta','need','atd','ata','bl','booked','confirmed']);
   keepNote('transit',Math.min(rows.length,KEEP),rows.length);
   /* a file that yields nothing must never replace rows that are already
      here. the old behaviour wiped 2,000 good shipments without a word. */
