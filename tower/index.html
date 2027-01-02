@@ -1057,7 +1057,7 @@ function trackRows(){
    it. lanes are aggregated instead: every shipment is represented, each
    lane once, its width standing for how much moves on it and its colour
    for the worst shipment on it. */
-const MAPLAYERS=[['lanes','Lanes'],['dots','Where cargo is now'],['ports','Ports'],['risk','Risk areas'],['empty','Empty containers']];
+const MAPLAYERS=[['lanes','Lanes'],['dots','Where cargo is now'],['ports','Ports'],['risk','Disruption']];
 const mapOn=k=>{const f=S.mapf||{};return f[k]===undefined?true:!!f[k];};
 const RANK={green:1,amber:2,red:3};
 const PORTCOL={o:'#378ADD',d:'#7F77DD',b:'#1D9E75'};
@@ -1086,7 +1086,7 @@ function trackMap(rag){
   for(let i=1;i<12;i++)grat.push('M'+(W/12*i).toFixed(0)+' 0V'+H);
   const laneKeys=Object.keys(L.lanes);
   const maxN=laneKeys.reduce((m,k)=>Math.max(m,L.lanes[k].n),1);
-  let lanes='',ends='',dots='',risk='',empties='';
+  let lanes='',ends='',dots='',risk='';
 
   if(mapOn('lanes'))laneKeys.forEach(k=>{
     const x=L.lanes[k],a=x.a,b=x.b,md=modeArc(x.mode);
@@ -1132,14 +1132,6 @@ function trackMap(rag){
       '<title>'+esc(String(rk.what||'')+'\n'+String(rk.where||'')+(rk.days!=null?'\nin '+rk.days+' days':''))+'</title></circle>';
   });
 
-  if(mapOn('empty'))(S.cl&&S.cl.rows||[]).forEach(c=>{
-    if(c.empty)return;                       /* already back, nothing owed */
-    const pt=placeXY(c.dest||c.origin);
-    if(!pt)return;
-    const XY=prj(pt[0],pt[1]);
-    empties+='<rect x="'+(XY[0]-2.4).toFixed(1)+'" y="'+(XY[1]-2.4).toFixed(1)+'" width="4.8" height="4.8" fill="none" stroke="var(--mute)" stroke-width="1"><title>'+
-      esc(String(c.ref||'')+'\nempty container not yet returned')+'</title></rect>';
-  });
 
   const swatch=(c,t)=>'<span style="display:inline-flex;align-items:center;gap:6px;margin-right:16px">'+
     '<span style="width:10px;height:10px;border-radius:50%;background:'+c+'"></span>'+esc(t)+'</span>';
@@ -1156,9 +1148,9 @@ function trackMap(rag){
       '<span style="width:9px;height:9px;border-radius:50%;background:var(--faint);border:1px solid var(--panel)"></span>'+
       'where the cargo is now, worked out from how much of the transit has elapsed, not a satellite fix</span></div>';
 
-  const have={risk:(S.risk||[]).length,empty:(S.cl&&S.cl.rows||[]).filter(c=>!c.empty).length};
+  const have={risk:(S.risk||[]).length};
   const filter='<div class="chips" style="margin-bottom:10px">'+MAPLAYERS.map(l=>{
-    const off=(l[0]==='risk'&&!have.risk)||(l[0]==='empty'&&!have.empty);
+    const off=(l[0]==='risk'&&!have.risk);
     return '<button class="chip maplayer'+(mapOn(l[0])&&!off?' on':'')+'" data-layer="'+l[0]+'"'+(off?' disabled title="nothing loaded for this yet"':'')+
       ' aria-pressed="'+(mapOn(l[0])&&!off)+'">'+esc(l[1])+(off?' \u00b7 no data':'')+'</button>';
   }).join('')+'</div>';
@@ -1174,7 +1166,7 @@ function trackMap(rag){
     '<svg class="worldmap" viewBox="0 42 '+W+' 372" role="img" aria-label="Map of '+T.rows.length+' shipments on '+laneKeys.length+' lanes">'+
     '<path d="'+WORLD+'" fill="var(--mapland)" stroke="var(--mapline)" stroke-width=".5"/>'+
     '<path d="'+grat.join('')+'" stroke="var(--mapgrat)" stroke-width=".5" fill="none"/>'+
-    risk+lanes+empties+ends+dots+'</svg>'+key+note+'</section>';
+    risk+lanes+ends+dots+'</svg>'+key+note+'</section>';
 }
 function wireMap(){
   document.querySelectorAll('.maplayer').forEach(b=>{
@@ -4669,6 +4661,40 @@ function evRun(src){
   return added;
 }
 let evFromDelays=false;
+/* ---------- A DISRUPTION WATCHLIST ----------
+   the risk list used to be typed in by hand, on the grounds that a live
+   feed is an integration. it does not have to be: a daily scan that runs
+   elsewhere and writes a small file into the watched folder reaches the
+   tower with no server, no API key and no network call from this page. */
+const RKF=[
+ ['where','Place',[/^\s*(port|place|location|where|node|chokepoint|country|city)\s*$/i,/\b(port|place|location|chokepoint)\b/i]],
+ ['what','What is happening',[/^\s*(event|what|headline|disruption|summary|title)\s*$/i,/\b(event|headline|disruption|summary|description)\b/i]],
+ ['when','When',[/^\s*(date|when|starts?|from|expected)\s*$/i,/\b(date|when|expected)\b/i]],
+ ['days','Days away',[/^\s*days?\b/i,/\bnotice\b/i]],
+ ['sev','Severity',[/\b(sever|impact|level|priority)\b/i]],
+ ['source','Source',[/\b(source|link|url|publisher)\b/i]]
+];
+function rkRun(src){
+  const p=parseCSV(String(src||''),2000);
+  if(!p||p.rows.length<2)return 0;
+  const head=p.rows[0].map(x=>String(x||'').trim());
+  const map={};RKF.forEach(d=>{map[d[0]]=pickCol(head,p.rows,d[2],'Disruption \u00b7 '+d[1]);});
+  if(map.where<0||map.what<0)return 0;
+  const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
+  const rows=p.rows.slice(1).map(r=>({where:g(r,'where'),what:g(r,'what'),
+    when:g(r,'when'),days:g(r,'days'),sev:g(r,'sev'),source:g(r,'source')}))
+    .filter(r=>r.where&&r.what);
+  if(!rows.length)return 0;
+  fixDates(rows,['when']);
+  rows.forEach(r=>{
+    let d=parseInt(r.days,10);
+    if(!isFinite(d)&&r.when){const x=dayDiff(r.when,today());if(x!=null)d=x;}
+    r.days=isFinite(d)?d:999;
+  });
+  S.risk=rows.slice(0,400);
+  keepNote('risk',S.risk.length,rows.length);
+  return S.risk.length;
+}
 const SCHEMAS=[
  {k:'booking',n:'Booking file',screen:'booking',go:'#booking',must:/cargo\s*ready|\bcrd\b|goods\s*ready|booking\s*(ref|no|number)/i,
   sig:[/cargo\s*ready|\bcrd\b/i,/consignee/i,/shipper|consignor/i],
@@ -4725,6 +4751,12 @@ const SCHEMAS=[
   fields:[['lane','Lane',[/\blane\b/i,/origin/i,/\bpol\b/i]],['carrier','Carrier',[/carrier/i,/forwarder/i]],
           ['rate','Rate',[/\brate\b/i,/price/i,/\busd\b/i]],['vol','Volume',[/volume/i,/\bteu\b/i,/\bfeu\b/i]]],
   run:t=>csRun(t)},
+ {k:'risk',n:'Disruption watchlist',screen:'risk',go:'#risk',
+  must:/disruption|typhoon|storm|congestion|strike|closure|chokepoint|watchlist|advisory/i,
+  sig:[/disruption|typhoon|storm|congestion|strike|closure|chokepoint|advisory/i,
+       /\b(port|place|location|chokepoint)\b/i,/\b(event|headline|summary|what)\b/i],
+  fields:RKF.map(d=>[d[0],d[1],d[2]]),
+  run:t=>rkRun(t)},
  {k:'events',n:'Shipment status or exception report',screen:'events',go:'#queue',
   sig:[/exception|latest\s*event|\bevent\b/i,/status|remark|comment|milestone/i,/description|narrative|reason\s*of\s*delay/i],
   fields:[['ref','Reference',[/\bref(erence)?\b/i,/shipment/i,/container/i]],
