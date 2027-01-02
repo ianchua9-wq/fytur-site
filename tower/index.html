@@ -3107,7 +3107,11 @@ VIEW.command=()=>{
      printing USD 0 would read as nothing was spent, which is a different
      claim entirely and a false one. */
   const priced=((S.dd||[]).length+(S.ledger||[]).length)>0;
-  const money=(n,word)=>priced?(ragUsd(n)+' '+word):'no cost data loaded';
+  /* cost reaches a shipment only if the reference matches across files. when
+     it does not, every band reads zero and looks like good news. say it. */
+  const matched=ships.some(x=>x.cost.accruing||x.cost.incurred);
+  const money=(n,word)=>!priced?'no cost data loaded'
+    :(!matched?'loaded, but no reference matches':(ragUsd(n)+' '+word));
   const h=head('Every shipment, by what it needs from you','Live',
     'One colour per shipment, taken from its worst leg. Cost appears on all three bands, because money spent cleanly is a result too.',
     '<div class="chips" style="align-self:flex-start"><a class="chip" href="#wall">Open the operations wall</a></div>');
@@ -3122,6 +3126,7 @@ VIEW.command=()=>{
     (R.length?ragTable('Red \u00b7 escalated',R,'red',40):'')+
     (A.length?ragTable('Amber \u00b7 stuck',A,'amber',40):'')+
     '<section class="card"><div class="lab">What the colours rest on</div>'+
+    (priced&&!matched?'<p class="note" style="margin-bottom:10px">Cost data is loaded but not one row of it matches a shipment reference on this screen, so every band reads zero. That is a join failing quietly, not a bill of nothing.</p>':'')+
     '<p class="say" style="margin-top:8px">A shipment is amber while anything is open against it and red once it has been escalated, so red is past tense: by the time a customer sees it, somebody has already been told. Green is not proof that nothing went wrong, only that nothing is open now.</p>'+
     (A.filter(s=>!s.owner).length?'<p class="note" style="margin-top:10px"><b class="k">'+A.filter(s=>!s.owner).length+'</b> amber shipments have nobody against them. Amber means somebody owns it, so those are amber in name only until you assign them.</p>':'')+
     (A.filter(s=>!s.updates.length||s.updates[0].on!==today()).length?'<p class="note" style="margin-top:8px"><b class="k">'+A.filter(s=>!s.updates.length||s.updates[0].on!==today()).length+'</b> are owed an update today. The promise of amber is a daily one until it clears.</p>':'')+
