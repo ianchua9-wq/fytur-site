@@ -1267,24 +1267,67 @@ function guessCol(head,res){for(const re of res){for(let i=0;i<head.length;i++){
 /* A wide export carries many columns whose heading matches loosely and whose
    cells are empty. Rank the candidates by how well the heading matches and by
    how much of the column is actually filled, and take the best of them. */
-function pickCol(head,rows,res){
+/* what a column actually holds. a column can be completely full and still
+   carry nothing: 995 rows of the same single character is the case that
+   taught us to measure this rather than trust a fill rate. */
+function colStats(body,i){
+  let filled=0;const seen={};const len=[];
+  for(const r of body){
+    const v=r[i]==null?'':String(r[i]).trim();
+    if(v!==''){filled++;len.push(v.length);seen[v]=1;}
+  }
+  len.sort((a,b)=>a-b);
+  return {fill:body.length?filled/body.length:0,
+          distinct:Object.keys(seen).length,
+          med:len.length?len[Math.floor(len.length/2)]:0,
+          rows:body.length};
+}
+/* a column is poor when it repeats itself almost exactly: two values or
+   fewer, or a handful of single characters. judged only on a sample big
+   enough to mean something. */
+function colPoor(st){
+  if(st.rows<20)return false;
+  return st.distinct<=2||(st.med<=1&&st.distinct<=5);
+}
+let PICKLOG=[];
+let LASTLOAD=null;   /* the file just read, kept in memory only so a remap can re-run it */
+function pickCol(head,rows,res,label){
   const all=rows||[];
   const hasHead=all.length&&Array.isArray(all[0])&&
     all[0].every((c,i)=>String(c==null?'':c).trim()===String(head[i]==null?'':head[i]).trim());
   const body=all.slice(hasHead?1:0,(hasHead?1:0)+200);
+  if(label){
+    const ov=((S.in&&S.in.map)||{})[label];
+    if(ov){
+      const j=head.indexOf(ov);
+      if(j>=0){
+        PICKLOG.push({label:label,col:head[j],i:j,by:'you',st:body.length?colStats(body,j):null});
+        return j;
+      }
+    }
+  }
   if(!body.length)return guessCol(head,res);
   const cand=[];
   res.forEach((re,rank)=>{
     for(let i=0;i<head.length;i++){
       if(!re.test(head[i])||cand.some(c=>c.i===i))continue;
-      let filled=0;
-      for(const r of body){const v=r[i];if(v!=null&&String(v).trim()!=='')filled++;}
-      cand.push({i:i,rank:rank,fill:filled/body.length});
+      const st=colStats(body,i);
+      cand.push({i:i,rank:rank,fill:st.fill,st:st,poor:colPoor(st)});
     }
   });
-  if(!cand.length)return -1;
-  cand.sort((a,b)=>(b.fill>=0.5?1:0)-(a.fill>=0.5?1:0)||a.rank-b.rank||b.fill-a.fill);
-  return cand[0].i;
+  if(!cand.length){
+    if(label)PICKLOG.push({label:label,col:null,i:-1,by:'none',st:null});
+    return -1;
+  }
+  /* a repeating column goes last however full it is. then the best-named
+     one, provided it is populated at all. fill decides nothing on its own. */
+  cand.sort((a,b)=>(a.poor?1:0)-(b.poor?1:0)||
+                   (b.fill>=0.2?1:0)-(a.fill>=0.2?1:0)||
+                   a.rank-b.rank||b.fill-a.fill);
+  const w=cand[0];
+  if(label)PICKLOG.push({label:label,col:head[w.i],i:w.i,by:'tower',st:w.st,poor:w.poor,
+                         others:cand.slice(1,6).map(c=>head[c.i])});
+  return w.i;
 }
 function parseLines(txt){return txt.split(/\n+/).map(l=>l.trim()).filter(Boolean);}
 function splitCols(line){return line.split(/\t|\s*\|\s*|,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map(c=>c.trim().replace(/^"|"$/g,''));}
@@ -3137,7 +3180,7 @@ function invRun(src){
   const p=parseCSV(txt,MAXROWS);
   if(!p||p.rows.length<2){sayTo('invsay','That does not read as a table. A header row and at least one line are needed.');return;}
   const head=p.rows[0].map(x=>String(x||'').trim()),map={};
-  INF.forEach(d=>{map[d[0]]=pickCol(head,p.rows,d[2]);});
+  INF.forEach(d=>{map[d[0]]=pickCol(head,p.rows,d[2],'Invoice \u00b7 '+d[1]);});
   const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
   const lines=p.rows.slice(1).map(r=>({inv:g(r,'inv'),ref:g(r,'ref'),lane:g(r,'lane'),code:g(r,'code'),
     desc:g(r,'desc'),qty:num(g(r,'qty')),amt:num(g(r,'amt')),ccy:g(r,'ccy')})).filter(r=>r.code||r.amt!=null);
@@ -3253,7 +3296,7 @@ function clRun(src){
   const p=parseCSV(txt,MAXROWS);
   if(!p||p.rows.length<2){sayTo('clsay','That does not read as a table. A header row and at least one shipment are needed.');return;}
   const head=p.rows[0].map(x=>String(x||'').trim()),map={};
-  CLF.forEach(d=>{map[d[0]]=pickCol(head,p.rows,d[2]);});
+  CLF.forEach(d=>{map[d[0]]=pickCol(head,p.rows,d[2],'Close-out \u00b7 '+d[1]);});
   if(map.ref<0){sayTo('clsay','A reference column is needed.');return;}
   const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
   const rows=p.rows.slice(1).map(r=>({ref:g(r,'ref'),mode:g(r,'mode'),disch:g(r,'disch'),cleared:g(r,'cleared'),
@@ -3399,7 +3442,7 @@ function trRun(src){
   const p=parseCSV(txt,MAXROWS);
   if(!p||p.rows.length<2){sayTo('trsay','That does not read as a table. A header row and at least one shipment are needed.');return;}
   const head=p.rows[0].map(x=>String(x||'').trim()),map={};
-  TRF.forEach(d=>{map[d[0]]=pickCol(head,p.rows,d[2]);});
+  TRF.forEach(d=>{map[d[0]]=pickCol(head,p.rows,d[2],'Main leg \u00b7 '+d[1]);});
   if(map.ref<0){sayTo('trsay','A reference column is needed.');return;}
   const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
   const rows=p.rows.slice(1).map(r=>({ref:g(r,'ref'),mode:g(r,'mode'),origin:g(r,'origin'),dest:g(r,'dest'),
@@ -3760,7 +3803,7 @@ function alRun(src){
   const p=parseCSV(txt,MAXROWS);
   if(!p||p.rows.length<2){sayTo('alsay','That does not read as a table. A header row and at least one lane are needed.');return;}
   const head=p.rows[0].map(x=>String(x||'').trim()),map={};
-  ALF.forEach(d=>{map[d[0]]=pickCol(head,p.rows,d[2]);});
+  ALF.forEach(d=>{map[d[0]]=pickCol(head,p.rows,d[2],'Allocation \u00b7 '+d[1]);});
   if(map.lane<0||map.booked<0){sayTo('alsay','A lane column and a booked column are needed at the least.');return;}
   const g=(r,k)=>map[k]>=0?String(r[map[k]]==null?'':r[map[k]]).trim():'';
   const rows=p.rows.slice(1).map(r=>({lane:g(r,'lane'),carrier:g(r,'carrier')||'\u2014',party:g(r,'party'),
@@ -3935,7 +3978,7 @@ function dcRun(src){
   const p=parseCSV(txt,MAXROWS);
   if(!p||p.rows.length<2){sayTo('dcsay','That does not read as a table. A header row and at least one line are needed.');return;}
   dcHead=p.rows[0].map(h=>String(h||'').trim());dcRows=p.rows.slice(1);
-  const map={};DOCF.forEach(d=>{map[d[0]]=pickCol(dcHead,dcRows,d[2]);});
+  const map={};DOCF.forEach(d=>{map[d[0]]=pickCol(dcHead,dcRows,d[2],'Documents \u00b7 '+d[1]);});
   const res=dcVerify(map);
   if(!res){sayTo('dcsay','Those columns came back empty.');return;}
   dcResult=res;render();
@@ -4150,8 +4193,8 @@ function evRun(src){
   let lines=[];
   if(p&&p.rows.length>1){
     const head=p.rows[0].map(x=>String(x||'').trim());
-    const ri=pickCol(head,p.rows,[/\bref(erence)?\b/i,/shipment/i,/container/i,/\bawb\b/i]);
-    const ei=pickCol(head,p.rows,[/latest\s*event/i,/\bevent\b/i,/exception/i,/status/i,/remark/i,/description/i,/comment/i]);
+    const ri=pickCol(head,p.rows,[/\bref(erence)?\b/i,/shipment/i,/container/i,/\bawb\b/i],'Events \u00b7 Reference');
+    const ei=pickCol(head,p.rows,[/latest\s*event/i,/\bevent\b/i,/exception/i,/status/i,/remark/i,/description/i,/comment/i],'Events \u00b7 Event or status');
     if(ei>=0)lines=p.rows.slice(1).map(r=>String(ri>=0?r[ri]||'':'')+' | '+String(r[ei]||'')).filter(l=>l.replace(/[|\s]/g,'').length);
   }
   if(!lines.length)lines=parseLines(txt);
@@ -4180,7 +4223,7 @@ const SCHEMAS=[
     bkHead=p.rows[0].map(x=>String(x||'').trim());bkRows=p.rows.slice(1);bkTrunc=p.truncated;
     bkFp=bkFingerprint(bkHead);
     const tmpl=S.bk.tmpl[bkFp];
-    const map={};BKF.forEach(d=>{map[d[0]]=tmpl?tmpl.map[d[0]]:pickCol(bkHead,bkRows,d[3]);});
+    const map={};BKF.forEach(d=>{map[d[0]]=tmpl?tmpl.map[d[0]]:pickCol(bkHead,bkRows,d[3],'Booking \u00b7 '+d[1]);});
     const before=(S.bk.list||[]).length;
     bkBuild(map,tmpl?2:3);
     return Math.max(0,(S.bk.list||[]).length-before);}},
@@ -4343,6 +4386,50 @@ function inAnswer(q){
   return 'I can only answer from what has been loaded, and I do not understand that one. Try asking what is in the files, which shipments will miss the required date, what the busiest lanes are, what is at risk in money, what needs a decision, or what could not be read.';
 }
 const ASKS=['What is in the files I loaded?','Which shipments will miss the required date?','What are my busiest lanes?','What is at risk in money?','What needs a decision today?','What could you not read?'];
+/* ---------- WHICH COLUMN WENT WHERE ----------
+   the tower used to pick a column and say it was confident. it now shows
+   every choice it made, what that column actually holds, and lets the
+   operator overrule it. nothing here is guessed silently. */
+function pickVerdict(q){
+  if(q.by==='you')return ['your choice',false];
+  if(q.i<0)return ['no column in the file matched',true];
+  const st=q.st;
+  if(!st)return ['chosen by name only, too few rows to check',false];
+  const bits=st.distinct.toLocaleString('en-US')+' different value'+(st.distinct===1?'':'s')+
+             ', '+st.med+' character'+(st.med===1?'':'s')+' typically';
+  if(q.poor)return [bits+' \u2014 this column repeats itself and carries almost nothing',true];
+  if(st.fill<0.2)return [bits+', filled on '+Math.round(st.fill*100)+'% of rows',false];
+  return [bits,false];
+}
+function mapTable(){
+  const L=(S.in.log||[])[0];
+  if(!L)return '';
+  if(!L.picks||!L.picks.length)
+    return '<section class="card"><div class="lab">Which column went where</div>'+
+      '<p class="note" style="margin-top:6px">This file was read before the tower kept a record of which column it used for what. Drop it in again and every choice will be shown here, with what each column actually holds and a way to overrule it.</p></section>';
+  const head=L.head||[];
+  const opts=cur=>'<option value="">\u2014 let the tower choose \u2014</option>'+
+    head.map(h=>'<option value="'+esc(h)+'"'+(h===cur?' selected':'')+'>'+esc(h)+'</option>').join('');
+  const mp=(S.in&&S.in.map)||{};
+  let bad=0;
+  const rows=L.picks.map(q=>{
+    const v=pickVerdict(q);
+    if(v[1])bad++;
+    return '<tr><td><b>'+esc(q.label)+'</b></td>'+
+      '<td>'+(q.col?esc(q.col):'<span class="say">none</span>')+'</td>'+
+      '<td class="say">'+esc(v[0])+'</td>'+
+      '<td><select class="cmap" data-k="'+esc(q.label)+'">'+opts(mp[q.label]||'')+'</select></td></tr>';
+  }).join('');
+  return '<section class="card"><div class="lab">Which column went where</div>'+
+    '<p class="say" style="margin-top:6px">'+esc(L.name)+' \u00b7 '+
+      head.length.toLocaleString('en-US')+' columns \u00b7 '+
+      (L.rows||0).toLocaleString('en-US')+' rows</p>'+
+    (bad?'<p class="note"><b class="k">'+bad+'</b> of these columns look wrong. A column can be completely full and still carry nothing, so the tower now measures what is in it rather than trusting that it is populated. Set any of them yourself below.</p>':
+         '<p class="note">Every column the tower chose holds something that varies. Change any of them if you know better.</p>')+
+    '<table style="margin-top:10px"><thead><tr><th>What the tower needed</th><th>Column it used</th><th>What that column holds</th><th>Use instead</th></tr></thead>'+
+    '<tbody>'+rows+'</tbody></table>'+
+    '<p class="note" style="margin-top:12px" id="mapsay">Your choices are remembered for this account. Drop the same file again to load it with them.</p></section>';
+}
 VIEW.intake=()=>{
   const log=S.in.log||[],chat=S.in.chat||[],o=shipOverview();
   const bub=(who,inner)=>'<div class="cmsg'+(who==='me'?' me':'')+'"><div class="cav">'+(who==='me'?'YOU':'CT')+'</div><div class="cbub">'+inner+'</div></div>';
@@ -4406,7 +4493,8 @@ VIEW.intake=()=>{
   '<table style="margin-top:8px"><thead><tr><th>Kind of file</th><th>What gives it away</th><th>Where it goes</th></tr></thead><tbody>'+
   SCHEMAS.map(s=>'<tr><td><b>'+esc(s.n)+'</b></td><td class="say">'+esc(s.fields.slice(0,4).map(f=>f[1]).join(', '))+'</td><td class="say">'+esc(s.screen)+'</td></tr>').join('')+
   '</tbody></table>'+
-  '<p class="note" style="margin-top:12px">Nothing is guessed from the file name, because a file name is whatever somebody typed. A wide operational report is rarely one kind of file, so it is offered to every destination that recognises part of it.</p></section>';
+  '<p class="note" style="margin-top:12px">Nothing is guessed from the file name, because a file name is whatever somebody typed. A wide operational report is rarely one kind of file, so it is offered to every destination that recognises part of it.</p></section>'+
+  mapTable();
 };
 /* one ingest path, used by a drop, a file picker and a watched folder alike */
 function intakeFiles(files,done){
@@ -4417,6 +4505,8 @@ function intakeFiles(files,done){
       const p=parseCSV(text,MAXROWS);
       if(!p||p.rows.length<2){S.in.log.unshift({name:f.name,rows:0,cols:0,head:[],targets:[]});return next(i+1);}
       const hd=p.rows[0].map(x=>String(x||'').trim());
+      PICKLOG=[];
+      LASTLOAD={name:f.name,text:text,head:hd};
       const r=classify(hd);
       const top=r[0]?r[0].score:0;
       let picks=r.filter(x=>x.sigs>=2&&x.score>=top*0.55);
@@ -4429,7 +4519,7 @@ function intakeFiles(files,done){
                 loaded:loaded,kept:kp?kp.kept:null,readTotal:kp?kp.total:null,matched:x.matched,missing:x.missing};
       });
       S.in.log.unshift({name:f.name,rows:p.rows.length-1,cols:hd.length,head:hd,
-        truncated:!!p.truncated,targets:targets});
+        truncated:!!p.truncated,targets:targets,picks:PICKLOG.slice()});
       next(i+1);
     }).catch(e=>{sayTo('insay',f.name+': '+(e.message||'could not be read'));next(i+1);});
   };
@@ -4504,6 +4594,15 @@ function dirSince(){
 }
 WIRE.intake=()=>{
   const take=files=>{sayTo('insay','');intakeFiles(files);};
+  document.querySelectorAll('select.cmap').forEach(sel=>{
+    sel.onchange=()=>{
+      if(!S.in.map)S.in.map={};
+      const k=sel.getAttribute('data-k');
+      if(sel.value)S.in.map[k]=sel.value; else delete S.in.map[k];
+      save();
+      sayTo('mapsay','Saved. Drop the same file again to load it with your columns.');
+    };
+  });
   if(dirState==='connected'&&!dirBusy&&Date.now()-dirLast>4000)dirScan().then(n=>{if(n)render();});
   $('inpick').onclick=()=>$('infile').click();
   $('infile').onchange=e=>{if(e.target.files&&e.target.files.length)take(Array.from(e.target.files));};
