@@ -1482,6 +1482,14 @@ function clockStr(){const d=new Date();return String(d.getHours()).padStart(2,'0
 function wallDate(){return new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});}
 VIEW.wall=()=>{
   const c=counts(),cov=coverage(),rules=allRules();
+  /* the wall is read from across a room, so it leads with the shipment
+     picture rather than with the tower's own internal measures. */
+  const W=ragShipments();
+  const Wg=W.filter(x=>x.state==='green').length;
+  const Wa=W.filter(x=>x.state==='amber');
+  const Wr=W.filter(x=>x.state==='red');
+  const noOwner=Wa.filter(x=>!x.owner).length;
+  const owed=Wa.filter(x=>!x.updates.length||x.updates[0].on!==today()).length;
   const q=S.queue,tot=q.length;
   const worked=q.filter(x=>x.done).length;
   const held=q.filter(x=>!x.done&&x.ref).length;
@@ -1529,13 +1537,21 @@ VIEW.wall=()=>{
    '<button class="wbtn" id="wexit">Leave the wall</button></div>'+
 
   '<div class="wrow">'+
-   '<div class="wkpi'+(nocover?' dn':'')+'"><div class="n">'+nocover+'</div><div class="d">No rule covers</div><div class="s">Out of '+tot+' events in the record</div></div>'+
-   '<div class="wkpi"><div class="n">'+(cov.pct===null?'\u2013':cov.pct+'%')+'</div><div class="d">Rule coverage</div><div class="s">'+(cov.seen?cov.seen.toLocaleString('en-US')+' events checked':'no events checked yet')+'</div></div>'+
-   '<div class="wkpi'+(exposure+clExp>0?' wa':'')+'"><div class="n">'+money(exposure+clExp).replace('USD ','')+'</div><div class="d">Demurrage and detention at risk</div><div class="s">United States dollars, counting down</div></div>'+
-   '<div class="wkpi'+(need.length?' wa':' up')+'"><div class="n">'+need.length+'</div><div class="d">Matters needing a person</div><div class="s">'+(need.length?'Worst first, below':'Nothing is waiting')+'</div></div>'+
+   '<div class="wkpi up"><div class="n">'+Wg+'</div><div class="d">Green</div><div class="s">nothing open against them</div></div>'+
+   '<div class="wkpi'+(Wa.length?' wa':'')+'"><div class="n">'+Wa.length+'</div><div class="d">Amber</div><div class="s">'+(noOwner?noOwner+' with nobody on them':'all of them owned')+'</div></div>'+
+   '<div class="wkpi'+(Wr.length?' dn':' up')+'"><div class="n">'+Wr.length+'</div><div class="d">Red</div><div class="s">already escalated</div></div>'+
+   '<div class="wkpi'+(owed?' wa':' up')+'"><div class="n">'+owed+'</div><div class="d">Owed an update today</div><div class="s">amber promises a daily one</div></div>'+
   '</div>'+
 
   '<div class="wgrid">'+
+   '<div class="wp"><h4>Escalated now</h4>'+
+     (Wr.length?'<div class="wlist">'+Wr.slice(0,6).map(x=>
+       '<div class="wli"><i class="dot" style="background:var(--red)"></i><div class="tx"><b>'+esc(x.ref)+(x.esc&&x.esc.to?' \u00b7 '+esc(x.esc.to):'')+'</b><span>'+
+       esc((x.esc&&x.esc.impact)||(x.open[0]&&String(x.open[0].t).slice(0,90))||'no impact written yet')+'</span></div></div>').join('')+'</div>'
+       :'<div class="empty" style="margin-top:14px">Nothing is escalated. Red is past tense here: it appears only once somebody has been told.</div>')+
+   '</div>'+
+   ((S.tr&&S.tr.rows||[]).length?'<div class="wp full"><h4>Where they are</h4>'+
+     trackMap((function(){const m={};W.forEach(x=>{m[x.ref]=x.state;});return m;})())+'</div>':'')+
    '<div class="wp"><h4>The day\'s triage</h4>'+
      donut([['Worked',worked,'var(--green)'],['Waiting on a decision',held,'var(--amber)'],['No rule covers',nocover,'var(--red)']],
        {centre:String(tot),centreLab:'EVENTS',size:156})+
