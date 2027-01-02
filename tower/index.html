@@ -767,8 +767,7 @@ function bookCost(ref,cause,party,amount,recoverable){
 const SCREENS=[
  {k:'command',n:'Live',pill:null},
  {k:'brief',n:'Brief',pill:null},
- {k:'vocab',n:'Vocabulary',pill:null},
- {k:'ruleset',n:'Ruleset',pill:null},
+ {k:'rules',n:'Rules',pill:null},
  {k:'workspace',n:'Workspace',pill:null},
  {k:'intake',n:'Intake',pill:null},
  {k:'board',n:'Board',pill:null},
@@ -786,7 +785,6 @@ const SCREENS=[
  {k:'invoice',n:'Invoice',pill:null},
  {k:'queue',n:'Events',pill:null},
  {k:'decisions',n:'Calibration',pill:null},
- {k:'gaps',n:'Gaps',pill:null},
  {k:'ledger',n:'Cost',pill:null},
  {k:'risk',n:'Risk and market',pill:null},
  {k:'dd',n:'Demurrage',pill:null},
@@ -794,7 +792,7 @@ const SCREENS=[
  {k:'pitch',n:'Method',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, brief:0, ruleset:0, vocab:0, workspace:0, chain:0, flow:0, intake:0, board:0, review:0, actions:(S.act&&S.act.manual?S.act.manual.filter(m=>!m.done).length:0)+S.gaps.open, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, brief:0, rules:(S.queue||[]).filter(q=>!q.ref).length, workspace:0, chain:0, flow:0, intake:0, board:0, review:0, actions:(S.act&&S.act.manual?S.act.manual.filter(m=>!m.done).length:0)+S.gaps.open, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
 /* twenty-six screens in one list is not navigation. grouped by when you
    would open them, in the order work actually happens. */
@@ -803,7 +801,7 @@ const NAVGROUPS=[
  ['The shipment',     ['chain','flow','booking','docs','alloc','spot','transit','close','invoice']],
  ['Money and risk',   ['dd','ledger','risk']],
  ['The account',      ['kpi','review','board','cost']],
- ['How it is set up', ['intake','vocab','ruleset','decisions','gaps','workspace','pitch']]
+ ['How it is set up', ['intake','rules','decisions','workspace','pitch']]
 ];
 function navGroups(){
   const placed={};NAVGROUPS.forEach(g=>g[1].forEach(k=>{placed[k]=1;}));
@@ -4538,6 +4536,15 @@ function mapTable(){
     '<tbody>'+rows+'</tbody></table>'+
     '<p class="note" style="margin-top:12px" id="mapsay">Your choices are remembered for this account. Drop the same file again to load it with them.</p></section>';
 }
+/* ---------- RULES: ONE DOOR ----------
+   gaps, vocabulary and the ruleset were three screens answering a single
+   question: an event matched no rule, now what. an operator had to know
+   which of the three to open, which is exactly what this tower is not
+   supposed to require. they are one screen now, in the order the work
+   actually happens: what is not covered, what you have, try one. the old
+   addresses still work, so a bookmark does not break. */
+VIEW.rules=()=>VIEW.vocab()+VIEW.ruleset()+VIEW.gaps();
+WIRE.rules=()=>{WIRE.vocab();WIRE.ruleset();WIRE.gaps();};
 VIEW.intake=()=>{
   const log=S.in.log||[],chat=S.in.chat||[],o=shipOverview();
   const bub=(who,inner)=>'<div class="cmsg'+(who==='me'?' me':'')+'"><div class="cav">'+(who==='me'?'YOU':'CT')+'</div><div class="cbub">'+inner+'</div></div>';
