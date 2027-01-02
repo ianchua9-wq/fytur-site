@@ -2105,8 +2105,14 @@ function rsExport(){
    this reads the events that matched nothing, finds the wording that keeps
    recurring, and lets that wording be attached to a rule. it all happens in
    this browser: the text never leaves it. */
+/* function words carry no domain meaning even when only one rule happens to
+   use them. without this, 'beyond' makes arrival tolerance look like the home
+   of every phrase containing it. */
 const STOP=' a an and are as at be been by for from had has have i in is it its of on or that the this to was were will with not no been being do does did '+
- ' will would can could should may might must shall there their them they we you your our his her he she ';
+ ' will would can could should may might must shall there their them they we you your our his her he she '+
+ ' beyond against under over above below within without during after before since until per via than then '+
+ ' when where while also more most less least very only just still again into onto upon out off up down '+
+ ' any all each both same other another such own between about through across around both either neither ';
 const isStop=w=>STOP.indexOf(' '+w+' ')>=0;
 /* a shipment reference is not vocabulary */
 const isRefToken=w=>/\d/.test(w)||w.length<3;
