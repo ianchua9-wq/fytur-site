@@ -784,12 +784,10 @@ const SCREENS=[
  {k:'close',n:'Close-out',pill:null},
  {k:'invoice',n:'Invoice',pill:null},
  {k:'queue',n:'Events',pill:null},
- {k:'decisions',n:'Calibration',pill:null},
  {k:'ledger',n:'Cost',pill:null},
  {k:'risk',n:'Risk and market',pill:null},
  {k:'dd',n:'Demurrage',pill:null},
- {k:'cost',n:'Savings',pill:null},
- {k:'pitch',n:'Method',pill:null}
+ {k:'cost',n:'Savings',pill:null}
 ];
 function counts(){
   return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, brief:0, rules:(S.queue||[]).filter(q=>!q.ref).length, workspace:0, chain:0, flow:0, intake:0, board:0, review:0, actions:(S.act&&S.act.manual?S.act.manual.filter(m=>!m.done).length:0)+S.gaps.open, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
@@ -801,7 +799,7 @@ const NAVGROUPS=[
  ['The shipment',     ['chain','flow','booking','docs','alloc','spot','transit','close','invoice']],
  ['Money and risk',   ['dd','ledger','risk']],
  ['The account',      ['kpi','review','board','cost']],
- ['How it is set up', ['intake','rules','decisions','workspace','pitch']]
+ ['How it is set up', ['intake','rules','workspace']]
 ];
 function navGroups(){
   const placed={};NAVGROUPS.forEach(g=>g[1].forEach(k=>{placed[k]=1;}));
@@ -2782,11 +2780,11 @@ WIRE.gaps=()=>{
 /* ---------- DECISIONS ---------- */
 const recLabel=d=>d.agent==='surface'?'Surface, do not pick':(d.agent.length>1?'Options '+d.agent.split('').join(' and '):'Option '+d.agent);
 const agreed=(d,c)=>d.agent==='surface'?(c==='surface'?'Agree':'Overturn'):(c==='surface'?'Overturn':(d.agent.includes(c)?'Agree':'Overturn'));
-VIEW.decisions=()=>{
+VIEW.decisions=(bare)=>{
   if(S.dec.i>=DECISIONS.length){
     const a=S.dec.calls.filter(c=>c.verdict==='Agree').length,n=S.dec.calls.length;
     const rows=S.dec.calls.map(c=>c.id+'\t'+c.choice+'\t'+c.agent+'\t'+c.verdict).join('\n');
-    return head('Calibration complete','Twelve calls made','')+
+    return (bare?secHead('Check the rules against your judgement','Twelve invented calls, graded. This is the number that says whether the ruleset decides the way you would.',''):head('Calibration complete','Twelve calls made',''))+
     '<section class="card">'+tiles([['Agreed',a+' / '+n],['Overturned',n-a],['Agreement',(n?Math.round(a/n*100):0)+'%']])+
     '<p class="say" style="margin-top:14px">This is the number that says whether the ruleset reproduces your judgement. Below it, the calls as rows to paste into the decision corpus.</p>'+
     '<pre class="out" id="drows">'+esc(rows)+'</pre>'+
@@ -2795,8 +2793,8 @@ VIEW.decisions=()=>{
   const d=DECISIONS[S.dec.i],sRec=d.agent==='surface';
   const card=o=>{const rec=!sRec&&d.agent.includes(o.l);
     return '<div class="opt'+(rec?' rec':'')+'"><div><span class="badge '+(rec?'b':'n')+'">'+(rec?'Agent recommends':'Option '+o.l)+'</span><div class="n">'+esc(o.t)+'</div></div><div class="cost">'+esc(o.n)+'</div><div class="d">'+esc(o.d)+'</div><button data-c="'+o.l+'">Approve</button></div>';};
-  return head(d.id+' · '+d.dom+' · '+d.ref,d.title,'',
-    '<div class="tile" style="flex:none;background:var(--amberbg);border-color:var(--amberln)"><div class="lab" style="color:var(--amber)">To grade</div><div class="n" style="color:var(--amber)">'+(DECISIONS.length-S.dec.i)+'</div><div class="d" style="color:var(--amber)">'+S.dec.i+' of '+DECISIONS.length+' graded</div></div>')+
+  return (bare?secHead('Check the rules against your judgement','An invented case. Call it as you would, and the tower records whether the ruleset would have called it the same way.',''):head(d.id+' · '+d.dom+' · '+d.ref,d.title,'',
+    '<div class="tile" style="flex:none;background:var(--amberbg);border-color:var(--amberln)"><div class="lab" style="color:var(--amber)">To grade</div><div class="n" style="color:var(--amber)">'+(DECISIONS.length-S.dec.i)+'</div><div class="d" style="color:var(--amber)">'+S.dec.i+' of '+DECISIONS.length+' graded</div></div>'))+
   '<p class="note" style="margin:0 0 14px">An invented case, not a shipment in your queue. Call it as you would, and the tower records whether the ruleset would have called it the same way.</p>'+
   '<p class="lede">'+esc(d.sc)+' <b>'+esc(d.dp)+'</b></p>'+
   '<section class="card" style="display:flex;gap:26px;flex-wrap:wrap"><div style="flex:1;min-width:250px"><div class="lab">Why you are seeing this</div><div style="font-size:13px;margin-top:6px;line-height:1.55">'+esc(d.why)+'</div></div>'+
@@ -4550,8 +4548,8 @@ function secHead(title,desc,chips){
 }
 VIEW.rules=()=>head('Everything the tower is allowed to decide','Rules',
   'What is not covered, what you already have, and somewhere to try one. These used to be three screens, and you had to know which of them to open.')+
-  VIEW.vocab(1)+VIEW.ruleset(1)+VIEW.gaps(1);
-WIRE.rules=()=>{WIRE.vocab();WIRE.ruleset();WIRE.gaps();};
+  VIEW.vocab(1)+VIEW.ruleset(1)+VIEW.gaps(1)+VIEW.decisions(1);
+WIRE.rules=()=>{WIRE.vocab();WIRE.ruleset();WIRE.gaps();WIRE.decisions();};
 VIEW.intake=()=>{
   const log=S.in.log||[],chat=S.in.chat||[],o=shipOverview();
   const bub=(who,inner)=>'<div class="cmsg'+(who==='me'?' me':'')+'"><div class="cav">'+(who==='me'?'YOU':'CT')+'</div><div class="cbub">'+inner+'</div></div>';
