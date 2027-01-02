@@ -1287,6 +1287,8 @@ function colStats(body,i){
    enough to mean something. */
 function colPoor(st){
   if(st.rows<20)return false;
+  /* one value repeated down the whole column is useless however long it is */
+  if(st.distinct<=1)return true;
   /* real wording is never poor, even when it comes from a picklist and so
      repeats: a reason-for-delay column with six standard reasons is exactly
      what the matcher wants. */
