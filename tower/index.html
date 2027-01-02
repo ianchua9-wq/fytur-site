@@ -1032,7 +1032,7 @@ function trackRows(){
   });
   return {rows:out,unplaced:miss};
 }
-function trackMap(){
+function trackMap(rag){
   const W=1000,H=500,prj=(lon,lat)=>[(lon+180)/360*W,(90-lat)/180*H];
   const T=trackRows(),rows=T.rows.slice(0,60);
   const grat=[];
@@ -1045,7 +1045,10 @@ function trackMap(){
     const a=prj(r.a[0],r.a[1]),b=prj(r.b[0],r.b[1]),md=modeArc(r.s.mode);
     const dx=b[0]-a[0],dy=b[1]-a[1];
     const cx=(a[0]+b[0])/2-dy*md[2],cy=(a[1]+b[1])/2+dx*md[2];
-    const c=col(r.st.k);
+    /* on the Live screen the dot carries the shipment's own colour, so the
+       map and the bands never disagree. elsewhere it falls back to transit. */
+    const rc=rag&&rag[String(r.s.ref)];
+    const c=rc?('var(--'+rc+')'):col(r.st.k);
     lanes+='<path class="lane" fill="none" stroke="'+c+'" stroke-opacity=".5" stroke-dasharray="'+(md[3]||'')+'" stroke-width="1.5" d="M'+a[0].toFixed(1)+' '+a[1].toFixed(1)+'Q'+cx.toFixed(1)+' '+cy.toFixed(1)+' '+b[0].toFixed(1)+' '+b[1].toFixed(1)+'"><title>'+esc(r.s.ref+' \u00b7 '+(r.s.origin||'?')+' to '+(r.s.dest||'?')+' \u00b7 '+md[0])+'</title></path>';
     [[a,r.s.origin],[b,r.s.dest]].forEach(p=>{
       const key=p[0][0].toFixed(0)+','+p[0][1].toFixed(0);
@@ -3117,12 +3120,16 @@ VIEW.command=()=>{
     '<div class="chips" style="align-self:flex-start"><a class="chip" href="#wall">Open the operations wall</a></div>');
   if(!ships.length)
     return h+'<section class="card"><div class="empty">No shipments loaded yet. Drop a file on the Intake screen and they will appear here, one row each, coloured by what is open against them.</div></section>';
+  const ragBy={};ships.forEach(x=>{ragBy[x.ref]=x.state;});
+  const drawn=(S.tr&&S.tr.rows||[]).length?trackMap(ragBy):'';
   return h+
     '<div class="row3">'+
       ragBand('Green','green',G.length,'nothing open against them',money(sum(G,'incurred'),'spent cleanly'))+
       ragBand('Amber','amber',A.length,'stuck, and somebody owns it',money(sum(A,'accruing'),'accruing'))+
       ragBand('Red','red',R.length,'already escalated',money(sum(R,'accruing')+sum(R,'incurred'),'incurred'))+
     '</div>'+
+    drawn+
+    ((S.tr&&S.tr.rows||[]).length?'':'<section class="card"><div class="lab">Where they are</div><div class="empty" style="margin-top:6px">No main leg data is loaded, so there is nothing to place on a map. Load a file with a reference, an origin, a destination and a departure date and every shipment above will appear here in its own colour.</div></section>')+
     (R.length?ragTable('Red \u00b7 escalated',R,'red',40):'')+
     (A.length?ragTable('Amber \u00b7 stuck',A,'amber',40):'')+
     '<section class="card"><div class="lab">What the colours rest on</div>'+
@@ -3437,7 +3444,8 @@ function clRun(src){
     gate:g(r,'gate'),leg:g(r,'leg'),deliv:g(r,'deliv'),pod:g(r,'pod'),empty:g(r,'empty')})).filter(r=>r.ref);
   if(!rows.length){sayTo('clsay','No shipments read from that file.');return;}
   keepNote('close-out',Math.min(rows.length,KEEP),rows.length);
-  S.cl.rows=rows.slice(0,KEEP);save();render();
+  if(rows.length)S.cl.rows=rows.slice(0,KEEP);
+  save();render();
 }
 
 /* ---------- MAIN LEG ---------- */
@@ -3585,7 +3593,10 @@ function trRun(src){
     .filter(r=>r.ref);
   if(!rows.length){sayTo('trsay','No shipments read from that file.');return;}
   keepNote('transit',Math.min(rows.length,KEEP),rows.length);
-  S.tr.rows=rows.slice(0,KEEP);save();render();
+  /* a file that yields nothing must never replace rows that are already
+     here. the old behaviour wiped 2,000 good shipments without a word. */
+  if(rows.length)S.tr.rows=rows.slice(0,KEEP);
+  save();render();
 }
 
 /* ---------- KPI SCORECARDS ---------- */
@@ -3946,7 +3957,8 @@ function alRun(src){
   if(!rows.length){sayTo('alsay','No lanes read from that file.');return;}
   keepNote('allocation',Math.min(rows.length,KEEP),rows.length);
   S.al.total=rows.length;
-  S.al.rows=rows.slice(0,KEEP);save();render();
+  if(rows.length)S.al.rows=rows.slice(0,KEEP);
+  save();render();
 }
 
 /* ---------- DOCUMENT VERIFICATION ---------- */
