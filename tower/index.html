@@ -2280,7 +2280,7 @@ function unteachPhrase(ref,phrase){
   rsLog(ref,'Wording removed',phrase,'');
   if(!S.rs.kw[ref].length)delete S.rs.kw[ref];
 }
-VIEW.vocab=()=>{
+VIEW.vocab=(bare)=>{
   const q=(S.queue||[]),unc=q.filter(x=>!x.ref);
   const cov=coverage(),cands=phraseCandidates(40);
   const taught=S.rs.kw||{};
@@ -2289,9 +2289,9 @@ VIEW.vocab=()=>{
   /* with no confident suggestion the list must not sit on a rule by accident */
   const opts=r=>(r?'':'<option value="" selected>\u2014 pick the rule yourself \u2014</option>')+
     rules.map(x=>'<option value="'+esc(x.ref)+'"'+(r&&r.ref===x.ref?' selected':'')+'>'+esc(x.ref+' \u2014 '+x.t.slice(0,54))+'</option>').join('');
-  return head('Teach it how your systems actually write','Vocabulary',
+  return (bare?secHead('What is not covered','Events that matched no rule, with the wording that keeps recurring in them. Attach a phrase to the rule that should have caught it, or write a new rule from it.','<button class="chip" id="vrerun">Run the matcher again</button>'):head('Teach it how your systems actually write','Vocabulary',
     'The rules are not the problem. The words are. These are the events nothing matched, with the wording that keeps recurring in them. Attach a phrase to the rule that should have caught it, then run the matcher again over everything already in the record.',
-    '<div class="chips" style="align-self:flex-start"><button class="chip" id="vrerun">Run the matcher again</button></div>')+
+    '<div class="chips" style="align-self:flex-start"><button class="chip" id="vrerun">Run the matcher again</button></div>'))+
   bigNums([
     [unc.length.toLocaleString('en-US'),'Matched nothing','of '+q.length.toLocaleString('en-US')+' events in the record',unc.length?'dn':'up'],
     [(cov.pct==null?'\u2013':cov.pct+'%'),'Coverage now',cov.seen?cov.seen.toLocaleString('en-US')+' events checked':'nothing checked yet',cov.pct!=null&&cov.pct<50?'dn':''],
@@ -2364,7 +2364,7 @@ WIRE.vocab=()=>{
     sayTo('vsay','Re-matched '+((S.queue||[]).length).toLocaleString('en-US')+' events. Coverage '+(r.before==null?'\u2013':r.before+'%')+' \u2192 '+(r.after==null?'\u2013':r.after+'%')+', '+r.changed.toLocaleString('en-US')+' changed.');
   };
 };
-VIEW.ruleset=()=>{
+VIEW.ruleset=(bare)=>{
   const live=allRules(),ret=retiredRules(),log=S.rs.log||[];
   const edited=live.filter(r=>r._edited).length;
   const hand=(S.rs.add||[]).length,adopted=(S.gaps.adopted||[]).length;
@@ -2387,9 +2387,9 @@ VIEW.ruleset=()=>{
         '<p class="note" style="margin-top:10px">Retiring is not deleting. The rule leaves the matcher, stays on this screen with the date and the reason, and comes back if you restore it. A tower that quietly loses a rule cannot be audited.</p>'+
         '</td></tr>':'');
   };
-  return head('What the tower is allowed to decide','Ruleset',
+  return (bare?secHead('The rules in force','Every rule, where it came from, and what changed. This is the part a customer negotiates, so it is editable without going back to whoever built the tower.','<button class="chip" id="rsnew">Write a new rule</button><button class="chip" id="rsdl">Export the ruleset</button>'):head('What the tower is allowed to decide','Ruleset',
     'Every rule in force, who it came from, and what changed. This is the part a customer negotiates, so it has to be editable without going back to whoever built the tower.',
-    '<div class="chips" style="align-self:flex-start"><button class="chip" id="rsnew">Write a new rule</button><button class="chip" id="rsdl">Export the ruleset</button></div>')+
+    '<div class="chips" style="align-self:flex-start"><button class="chip" id="rsnew">Write a new rule</button><button class="chip" id="rsdl">Export the ruleset</button></div>'))+
   bigNums([
     [String(live.length),'Rules in force','Checked against every event',''],
     [String(edited),'Reworded here',edited?'Original wording is kept and can be restored':'None changed from how they shipped',edited?'wa':''],
@@ -2716,9 +2716,9 @@ const GEX=["Container held at customs on an HS code discrepancy, free time expir
 "A request was made to hold a demurrage exception until the first of the month so the period closes inside the cost target",
 "The lane on-time delivery fell from 94 to 78 percent over six weeks and the carrier blames port congestion",
 "The customer's own system and the tower disagree on a measured event, and both sides are confident"];
-VIEW.gaps=()=>{
+VIEW.gaps=(bare)=>{
   const g=S.gaps,pct=g.events?Math.round(g.matched/g.events*100):null;
-  return head('Events no rule covered','Gaps','The agent holds the reversible action and raises the gap. It does not improvise.')+
+  return (bare?secHead('Try one event','Type what happened and see which rule catches it, and what the tower would do about it.',''):head('Events no rule covered','Gaps','The agent holds the reversible action and raises the gap. It does not improvise.'))+
   tiles([['Coverage',pct===null?'–':pct+'%',g.events?g.matched+' of '+g.events+' matched a rule':'no events yet'],
          ['Rules in force',g.adopted.length?(RULES.length+' → '+(RULES.length+g.adopted.length)):String(RULES.length),g.adopted.length?g.adopted.length+' adopted from a real event':RULES.length+' at start'],
          ['Open gaps',g.open,'raised and not yet closed']])+
@@ -4543,7 +4543,14 @@ function mapTable(){
    supposed to require. they are one screen now, in the order the work
    actually happens: what is not covered, what you have, try one. the old
    addresses still work, so a bookmark does not break. */
-VIEW.rules=()=>VIEW.vocab()+VIEW.ruleset()+VIEW.gaps();
+function secHead(title,desc,chips){
+  return '<section class="card"><div class="lab">'+esc(title)+'</div>'+
+    (desc?'<p class="say" style="margin-top:6px">'+esc(desc)+'</p>':'')+
+    (chips?'<div class="chips" style="margin-top:9px">'+chips+'</div>':'')+'</section>';
+}
+VIEW.rules=()=>head('Everything the tower is allowed to decide','Rules',
+  'What is not covered, what you already have, and somewhere to try one. These used to be three screens, and you had to know which of them to open.')+
+  VIEW.vocab(1)+VIEW.ruleset(1)+VIEW.gaps(1);
 WIRE.rules=()=>{WIRE.vocab();WIRE.ruleset();WIRE.gaps();};
 VIEW.intake=()=>{
   const log=S.in.log||[],chat=S.in.chat||[],o=shipOverview();
