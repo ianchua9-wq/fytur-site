@@ -3620,7 +3620,9 @@ function clRun(src){
    was quietly returning nothing: transit elapsed, will-miss-the-date, the
    demurrage clocks, on-time performance. none of it was wrong. it was
    absent, which is harder to notice. */
-const D2=n=>String(n).padStart(2,'0');
+/* a function declaration, not a const: the date repair runs near the top of
+   the file and a const declared down here would still be in its dead zone. */
+function D2(n){return String(n).padStart(2,'0');}
 function excelDate(n){
   const d=new Date(Date.UTC(1899,11,30)+Math.floor(n)*86400000);
   return isNaN(d.getTime())?'':d.getUTCFullYear()+'-'+D2(d.getUTCMonth()+1)+'-'+D2(d.getUTCDate());
