@@ -1196,7 +1196,15 @@ function wireMap(){
       if(!S.mapf)S.mapf={};
       S.mapf.risk=true;
       save();
-      sayTo('wxsay',a.added+' weather warnings and '+b.added+' earthquakes against '+a.looked+' places');
+      const parts=[];
+      parts.push(a.added?a.added+' weather warning'+(a.added===1?'':'s'):'no weather above the warning line');
+      if(!a.added&&a.windiestAt)parts.push('windiest '+a.windiest+' km/h at '+a.windiestAt+', the line is '+WX_WIND_WATCH);
+      parts.push(b.added?b.added+' earthquake'+(b.added===1?'':'s')+' near your places'
+                        :'none of the '+(b.inFeed||0)+' earthquakes in the feed are close'+(b.nearestKm?', nearest '+b.nearestKm.toLocaleString('en-US')+' km':''));
+      S.wx={on:today(),at:new Date().toISOString().slice(11,16),looked:a.looked,
+        warnings:a.added,quakes:b.added,windiest:a.windiest,windiestAt:a.windiestAt};
+      save();
+      sayTo('wxsay','Looked at '+a.looked+' places. '+parts.join('. ')+'.');
       render();
     }catch(e){ sayTo('wxsay','could not reach the feed: '+(e.message||'no answer')); }
   };
@@ -4736,13 +4744,15 @@ async function weatherScan(){
   if(!r.ok)throw new Error('the weather service answered '+r.status);
   const j=await r.json(),list=Array.isArray(j)?j:[j];
   dropAuto('weather');
-  let added=0;
+  let added=0,maxW=0,maxWhere='',maxR=0,maxRWhere='';
   list.forEach((f,i)=>{
     const name=names[i],d=f&&f.daily;
     if(!d||!d.time)return;
     d.time.forEach((day,k)=>{
       const w=Number(d.wind_speed_10m_max&&d.wind_speed_10m_max[k]);
       const mm=Number(d.precipitation_sum&&d.precipitation_sum[k]);
+      if(isFinite(w)&&w>maxW){maxW=w;maxWhere=name;}
+      if(isFinite(mm)&&mm>maxR){maxR=mm;maxRWhere=name;}
       let what=null,sev=null;
       if(isFinite(w)&&w>=WX_WIND_SEVERE){what='Severe wind forecast, '+Math.round(w)+' km/h';sev='High';}
       else if(isFinite(w)&&w>=WX_WIND_WATCH){what='Gale force wind forecast, '+Math.round(w)+' km/h';sev='Medium';}
@@ -4755,7 +4765,11 @@ async function weatherScan(){
     });
   });
   S.risk=S.risk.slice(0,600);
-  return {added:added,looked:names.length};
+  /* a scan that finds nothing has to say what it looked at, or a zero reads
+     as a broken feed rather than as a calm week */
+  return {added:added,looked:names.length,
+    windiest:Math.round(maxW),windiestAt:maxWhere,
+    wettest:Math.round(maxR),wettestAt:maxRWhere};
 }
 async function quakeScan(){
   const used=placesInUse(),names=Object.keys(used);
@@ -4764,7 +4778,7 @@ async function quakeScan(){
   if(!r.ok)throw new Error('the earthquake feed answered '+r.status);
   const j=await r.json();
   dropAuto('quake');
-  let added=0;
+  let added=0,nearest=1e9;
   (j.features||[]).forEach(f=>{
     const c=f&&f.geometry&&f.geometry.coordinates;
     if(!c)return;
@@ -4778,7 +4792,10 @@ async function quakeScan(){
       const km=Math.sqrt(dx*dx+dy*dy);
       if(km<best){best=km;near=n;}
     });
-    if(!near||best>700)return;
+    if(best<nearest)nearest=best;
+    /* a big one reaches further: a magnitude seven closes ports a long way off */
+    const reach=(mag>=6?1000:700);
+    if(!near||best>reach)return;
     const when=f.properties&&f.properties.time?new Date(f.properties.time):null;
     S.risk.unshift({where:near,what:'Magnitude '+(mag==null?'?':mag)+' earthquake '+Math.round(best)+' km away',
       when:when?when.getFullYear()+'-'+D2(when.getMonth()+1)+'-'+D2(when.getDate()):'',
@@ -4786,7 +4803,8 @@ async function quakeScan(){
     added++;
   });
   S.risk=S.risk.slice(0,600);
-  return {added:added,looked:names.length};
+  return {added:added,looked:names.length,inFeed:(j.features||[]).length,
+    nearestKm:isFinite(nearest)&&nearest<1e9?Math.round(nearest):null};
 }
 /* ---------- THE ROUTING GUIDE ----------
    a rate card says what a lane should cost. a routing guide says who was
