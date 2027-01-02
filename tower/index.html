@@ -251,6 +251,13 @@ body.wall .top,body.wall .stamp{display:none}
 .wgrid{flex:1 1 auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;background:var(--line);border-top:1px solid var(--line)}
 .wgrid>.wp{background:var(--panel);padding:20px 22px;min-width:0;overflow:hidden}
 .wgrid>.wp.full{grid-column:1 / -1}
+.panel .pbody{flex:1 1 auto;padding:34px 38px;display:flex;flex-direction:column;justify-content:center;min-width:0;overflow:auto}
+.pbands{display:flex;gap:24px;flex-wrap:wrap}
+.pband{flex:1 1 250px;padding:26px 28px;border-radius:14px;border:1px solid var(--line);background:var(--panel)}
+.pband .n{font:700 92px/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:-.04em}
+.pband .d{font:600 13px/1.3 Inter,sans-serif;letter-spacing:.18em;text-transform:uppercase;margin-top:14px}
+.pband .s{font-size:13px;color:var(--mute);margin-top:9px}
+@media(max-width:760px){.panel .pbody{padding:18px 16px}.pband .n{font-size:56px}}
 /* the wall was built for a television. on a phone it stacks, the figures
    come down to a size that still reads at arm's length, and the map keeps
    enough height to be worth looking at. */
@@ -713,7 +720,7 @@ const save=()=>{
 function moreNote(shown,total,what){
   return total>shown?'<p class="note" style="margin-top:12px">Showing the first '+shown+' of <b>'+total.toLocaleString('en-US')+'</b> '+what+'. The rest are counted in every figure on this page but not drawn, because a browser cannot paint a hundred thousand rows and a person cannot read them.</p>':'';
 }
-function applyTheme(){document.body.classList.toggle('lite',S.lite===true);document.body.classList.toggle('wall',route()==='wall');}
+function applyTheme(){document.body.classList.toggle('lite',S.lite===true);document.body.classList.toggle('wall',route()==='wall'||/^p-/.test(route()));}
 
 const $=id=>document.getElementById(id);
 const sayTo=(id,m)=>{const e=$(id);if(e)e.textContent=m;};
@@ -811,6 +818,7 @@ const SCREENS=[
  {k:'command',n:'Live',pill:null},
  {k:'brief',n:'Brief',pill:null},
  {k:'rules',n:'Rules',pill:null},
+ {k:'desk',n:'Desk screens',pill:null},
  {k:'workspace',n:'Workspace',pill:null},
  {k:'intake',n:'Intake',pill:null},
  {k:'board',n:'Board',pill:null},
@@ -833,7 +841,7 @@ const SCREENS=[
  {k:'cost',n:'Savings',pill:null}
 ];
 function counts(){
-  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, brief:0, rules:(S.queue||[]).filter(q=>!q.ref).length, workspace:0, chain:0, flow:0, intake:0, board:0, review:0, actions:(S.act&&S.act.manual?S.act.manual.filter(m=>!m.done).length:0)+S.gaps.open, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
+  return {queue:S.queue.filter(q=>!q.done).length, decisions:Math.max(0,DECISIONS.length-S.dec.i), gaps:S.gaps.open, ledger:S.ledger.length, risk:S.risk.length, dd:S.dd.length, cost:0, command:0, pitch:0, brief:0, desk:0, rules:(S.queue||[]).filter(q=>!q.ref).length, workspace:0, chain:0, flow:0, intake:0, board:0, review:0, actions:(S.act&&S.act.manual?S.act.manual.filter(m=>!m.done).length:0)+S.gaps.open, booking:(S.bk&&S.bk.list?S.bk.list.filter(b=>b.missing.length).length:0), docs:0, alloc:0, kpi:0, transit:(S.tr&&S.tr.rows?S.tr.rows.filter(s=>trState(s).k==='miss').length:0), close:(S.cl&&S.cl.rows?S.cl.rows.filter(s=>!clState(s).closed).length:0), invoice:0, spot:(S.sp&&S.sp.reqs?S.sp.reqs.filter(r=>r.awarded==null).length:0)};
 }
 /* twenty-six screens in one list is not navigation. grouped by when you
    would open them, in the order work actually happens. */
@@ -842,7 +850,7 @@ const NAVGROUPS=[
  ['The shipment',     ['chain','flow','booking','docs','alloc','spot','transit','close','invoice']],
  ['Money and risk',   ['dd','ledger','risk']],
  ['The account',      ['kpi','review','board','cost']],
- ['How it is set up', ['intake','rules','workspace']]
+ ['How it is set up', ['intake','rules','desk','workspace']]
 ];
 function navGroups(){
   const placed={};NAVGROUPS.forEach(g=>g[1].forEach(k=>{placed[k]=1;}));
@@ -3374,7 +3382,7 @@ VIEW.command=()=>{
     :(!matched?'loaded, but no reference matches':(ragUsd(n)+' '+word));
   const h=head('Every shipment, by what it needs from you','Live',
     'One colour per shipment, taken from its worst leg. Cost appears on all three bands, because money spent cleanly is a result too.',
-    '<div class="chips" style="align-self:flex-start"><a class="chip" href="#wall">Open the operations wall</a></div>');
+    '<div class="chips" style="align-self:flex-start"><a class="chip" href="#wall">Open the operations wall</a><a class="chip" href="#desk">Six screens on a desk</a></div>');
   if(!ships.length)
     return h+'<section class="card"><div class="empty">No shipments loaded yet. Drop a file on the Intake screen and they will appear here, one row each, coloured by what is open against them.</div></section>';
   const ragBy={};ships.forEach(x=>{ragBy[x.ref]=x.state;});
@@ -5167,6 +5175,116 @@ VIEW.rules=()=>head('Everything the tower is allowed to decide','Rules',
   'What is not covered, what you already have, and somewhere to try one. These used to be three screens, and you had to know which of them to open.')+
   VIEW.vocab(1)+VIEW.ruleset(1)+VIEW.gaps(1)+VIEW.decisions(1);
 WIRE.rules=()=>{WIRE.vocab();WIRE.ruleset();WIRE.gaps();WIRE.decisions();};
+/* ---------- SIX SCREENS ON A DESK ----------
+   the wall is one page built to be read across a room. a desk is different:
+   six monitors, each holding one thing, none of them navigated. every panel
+   is its own address, so a window is opened once, dragged to a screen, and
+   left alone. they refresh themselves. */
+const PANELS=[
+ ['bands','Green, amber, red','The three states, and what is running against them'],
+ ['map','Where they are','Every lane, coloured by its worst shipment'],
+ ['escalated','Escalated and owed','What has been escalated, and who is owed an update'],
+ ['cause','Who is causing it','Attributed from the delay responsibility in your own report'],
+ ['volume','Volume and routing','Concentration by lane, and what moved off contract'],
+ ['service','Carrier service','The measures a freight contract is written against']
+];
+const panelName=k=>{const p=PANELS.filter(x=>x[0]===k)[0];return p?p[1]:k;};
+function panelBody(k){
+  const F=wallFigures();
+  const usd=n=>'USD '+Math.round(n||0).toLocaleString('en-US');
+  if(k==='bands'){
+    const band=(cls,n,d,sub)=>'<div class="pband" style="border-color:var(--'+cls+')">'+
+      '<div class="n" style="color:var(--'+cls+')">'+n.toLocaleString('en-US')+'</div>'+
+      '<div class="d" style="color:var(--'+cls+')">'+esc(d)+'</div>'+
+      '<div class="s">'+esc(sub)+'</div></div>';
+    const noOwner=F.amber.filter(x=>!x.owner).length;
+    return '<div class="pbands">'+
+      band('green',F.W.filter(x=>x.state==='green').length,'Green','nothing open against them')+
+      band('amber',F.amber.length,'Amber',noOwner?noOwner+' with nobody on them':'all of them owned')+
+      band('red',F.red.length,'Red','already escalated')+
+      '</div>'+
+      '<p class="say" style="margin-top:26px;font-size:15px">'+
+        (F.exposed>0?esc(usd(F.exposed))+' running against what is stuck. ':'')+
+        esc(F.W.length.toLocaleString('en-US')+' shipments in all.')+'</p>';
+  }
+  if(k==='map'){
+    if(!((S.tr&&S.tr.rows)||[]).length)return '<div class="empty">No main leg data loaded.</div>';
+    const m={};F.W.forEach(x=>{m[x.ref]=x.state;});
+    return trackMap(m);
+  }
+  if(k==='escalated'){
+    const owed=F.amber.filter(x=>!x.updates.length||x.updates[0].on!==today());
+    const noOwner=F.amber.filter(x=>!x.owner).length;
+    return '<div class="wrow" style="margin-bottom:22px">'+
+      '<div class="wkpi'+(F.red.length?' dn':' up')+'"><div class="n">'+F.red.length+'</div><div class="d">Escalated</div><div class="s">somebody has been told</div></div>'+
+      '<div class="wkpi'+(owed.length?' wa':' up')+'"><div class="n">'+owed.length.toLocaleString('en-US')+'</div><div class="d">Owed an update</div><div class="s">amber promises a daily one</div></div>'+
+      '<div class="wkpi'+(noOwner?' dn':' up')+'"><div class="n">'+noOwner.toLocaleString('en-US')+'</div><div class="d">Nobody on them</div><div class="s">amber means somebody owns it</div></div>'+
+      '</div>'+
+      (F.red.length?'<div class="wlist">'+F.red.slice(0,10).map(x=>
+        '<div class="wli"><i class="dot" style="background:var(--red)"></i><div class="tx"><b>'+esc(x.ref)+(x.esc&&x.esc.to?' \u00b7 '+esc(x.esc.to):'')+'</b><span>'+
+        esc((x.esc&&x.esc.impact)||(x.open[0]&&String(x.open[0].t).slice(0,110))||'no impact written yet')+'</span></div></div>').join('')+'</div>'
+        :'<div class="empty">Nothing is escalated.</div>');
+  }
+  if(k==='cause'){
+    if(!F.partyRows.length)return '<div class="empty">No delay responsibility column was loaded, so nothing can be attributed.</div>';
+    const top=F.partyRows[0],share=F.partyTotal?Math.round(top[1]/F.partyTotal*100):0;
+    return '<div class="wrow" style="margin-bottom:22px">'+
+      '<div class="wkpi'+(share>=50?' dn':'')+'"><div class="n">'+share+'%</div><div class="d">'+esc(top[0])+'</div><div class="s">the largest of '+F.partyRows.length+' named parties</div></div>'+
+      '</div>'+barsH(F.partyRows.slice(0,10).map(r=>[r[0],r[1],'var(--amber)',r[1].toLocaleString('en-US')]),{});
+  }
+  if(k==='volume'){
+    const R=(typeof routingCheck==='function')?routingCheck():null;
+    return (R&&R.judged?'<div class="wrow" style="margin-bottom:22px">'+
+       '<div class="wkpi'+(R.pct>=95?' up':R.pct>=85?' wa':' dn')+'"><div class="n">'+R.pct+'%</div><div class="d">On the routed carrier</div><div class="s">of '+R.judged.toLocaleString('en-US')+' that can be judged</div></div>'+
+       '<div class="wkpi'+(R.offCount?' dn':' up')+'"><div class="n">'+R.offCount.toLocaleString('en-US')+'</div><div class="d">Moved off contract</div><div class="s">a rate you did not agree</div></div></div>':'')+
+      (F.laneRows.length?barsH(F.laneRows.slice(0,10).map(r=>[r[0],r[1],'var(--blue)',r[1].toLocaleString('en-US')]),{})
+        :'<div class="empty">No main leg data loaded.</div>');
+  }
+  if(k==='service'){
+    const n=kpiNum();
+    const rows=SVC.map(sv=>{
+      const v=n[sv[0]],band=svcBand(sv[0],v);
+      const col=band==='green'?'var(--green)':band==='red'?'var(--red)':band==='amber'?'var(--amber)':'var(--blue)';
+      return '<div class="wkpi"><div class="n" style="color:'+(v==null?'var(--faint)':col)+'">'+
+        (v==null?'\u2013':(sv[3]==='%'?v+'%':v+(sv[3]==='d'?'d':'')))+'</div>'+
+        '<div class="d">'+esc(sv[1])+'</div><div class="s">'+(v==null?'no source loaded':(band==='unset'?'no target agreed':'against your target'))+'</div></div>';
+    }).join('');
+    return '<div class="wrow">'+rows+'</div>';
+  }
+  return '<div class="empty">Unknown panel.</div>';
+}
+PANELS.forEach(p=>{
+  VIEW['p-'+p[0]]=()=>'<div class="wall panel">'+
+    '<div class="wbar"><div class="wmark">Fytur</div>'+
+     '<div class="wsub">'+esc(panelName(p[0]))+' &nbsp;\u00b7&nbsp; '+esc(wsName())+'</div>'+
+     '<div><div class="wclock" id="wclock">'+clockStr()+'</div><div class="wdate">'+esc(wallDate())+'</div></div>'+
+     '<button class="wbtn" id="wexit">Leave</button></div>'+
+    '<div class="pbody">'+panelBody(p[0])+'</div></div>';
+  WIRE['p-'+p[0]]=()=>{
+    wireMap();
+    if(window.__wall){clearInterval(window.__wall.t);clearInterval(window.__wall.r);}
+    const t=setInterval(()=>{
+      if(!/^p-/.test(route())){clearInterval(window.__wall.t);clearInterval(window.__wall.r);return;}
+      const el=$('wclock');if(el)el.textContent=clockStr();
+    },1000);
+    const r=setInterval(()=>{
+      if(!/^p-/.test(route())){clearInterval(window.__wall.t);clearInterval(window.__wall.r);return;}
+      render();
+    },20000);
+    window.__wall={t:t,r:r};
+    const x=$('wexit');if(x)x.onclick=()=>{location.hash='#desk';};
+  };
+});
+VIEW.desk=()=>{
+  const base=location.origin+location.pathname;
+  return head('One address per screen','Six screens on a desk',
+    'Open each of these in its own window and drag it to its own monitor. Each refreshes itself every twenty seconds and has no navigation, so nothing gets clicked by accident.')+
+  '<section class="card"><table><thead><tr><th>Screen</th><th>What it holds</th><th>Address</th></tr></thead><tbody>'+
+  PANELS.map(p=>'<tr><td><b>'+esc(p[1])+'</b></td><td class="say">'+esc(p[2])+'</td>'+
+    '<td><a href="#p-'+p[0]+'">'+esc(base)+'#p-'+esc(p[0])+'</a></td></tr>').join('')+
+  '</tbody></table>'+
+  '<p class="note" style="margin-top:12px">They all read the same account as this browser, because the tower keeps its data in the browser and nowhere else. Six windows of the same browser, not six machines.</p></section>';
+};
 VIEW.intake=()=>{
   const log=S.in.log||[],chat=S.in.chat||[],o=shipOverview();
   const bub=(who,inner)=>'<div class="cmsg'+(who==='me'?' me':'')+'"><div class="cav">'+(who==='me'?'YOU':'CT')+'</div><div class="cbub">'+inner+'</div></div>';
