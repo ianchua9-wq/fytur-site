@@ -2242,6 +2242,31 @@ function rematch(){
   save();
   return {changed:changed,before:before.pct,after:coverage().pct};
 }
+/* a phrase is not a rule. the rule is the gist of it: the words that carry
+   the meaning, with the filler and the references dropped. the tower writes
+   that much and no more, because what to DO about it is a judgement and
+   there is no language model in this page to make one. */
+function gistOf(phrase){
+  const seen={},out=[];
+  String(phrase||'').toLowerCase().split(/\s+/).forEach(w=>{
+    w=w.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g,'');
+    if(!w||isStop(w)||isRefToken(w)||seen[w])return;
+    seen[w]=1;out.push(w);
+  });
+  return out.slice(0,6);
+}
+function ruleFromPhrase(phrase){
+  const g=gistOf(phrase);
+  if(!g.length)return null;
+  const ref=nextRuleRef();
+  const title=g.join(' ').replace(/^./,c=>c.toUpperCase());
+  S.rs.add.push({ref:ref,t:title,k:g,
+    d:'Written from wording found in the data on '+today()+'. Say what is to be done.',
+    e:'Say when this leaves the tower.',
+    r:'Say what counts as resolved.'});
+  rsLog(ref,'Written from the data','',title);
+  return {ref:ref,title:title};
+}
 function teachPhrase(ref,phrase){
   if(!S.rs.kw[ref])S.rs.kw[ref]=[];
   if(S.rs.kw[ref].indexOf(phrase)<0){
@@ -2288,8 +2313,9 @@ VIEW.vocab=()=>{
              '<td class="num">'+c.n+'</td>'+
              '<td class="say" style="max-width:330px">'+esc(String(c.eg).slice(0,110))+'</td>'+
              '<td><select class="vsel" data-i="'+i+'" style="max-width:260px">'+opts(sug)+'</select>'+
-             (sug?'':'<div class="say" style="font-size:11px;margin-top:3px">no obvious rule \u2014 this may be a gap</div>')+'</td>'+
-             '<td><button class="btn sec vteach" data-i="'+i+'" data-p="'+esc(c.p)+'">Teach</button></td></tr>';
+             (sug?'':'<div class="say" style="font-size:11px;margin-top:3px">no rule covers this \u2014 write one</div>')+'</td>'+
+             '<td><button class="btn sec vteach" data-i="'+i+'" data-p="'+esc(c.p)+'">Teach</button>'+
+             '<button class="btn sec vnew" data-p="'+esc(c.p)+'" style="margin-left:6px">New rule</button></td></tr>';
          }).join('')+'</tbody></table>'+
          '<p class="note" style="margin-top:11px">A phrase is only offered when it appears at least twice, and a longer phrase wins over a shorter one inside it, because the longer one makes the better rule. Nothing is attached until you press Teach.</p></section>')+
   (taughtCount?'<section class="card"><div class="lab">What it has been taught</div>'+
@@ -2315,6 +2341,18 @@ WIRE.vocab=()=>{
     const r=rematch();
     sayTo('vsay','Taught \u201c'+b.dataset.p+'\u201d to '+sel.value+'. Coverage '+(r.before==null?'\u2013':r.before+'%')+' \u2192 '+(r.after==null?'\u2013':r.after+'%')+', '+r.changed.toLocaleString('en-US')+' events re-matched.');
     render();
+  });
+  document.querySelectorAll('.vnew').forEach(b=>b.onclick=()=>{
+    const made=ruleFromPhrase(b.dataset.p);
+    if(!made){sayTo('vsay','There is nothing in that wording to build a rule from.');return;}
+    save();
+    const r=rematch();
+    save();
+    rsEdit=made.ref;
+    sayTo('vsay','Wrote '+made.ref+' \u201c'+made.title+'\u201d from that wording. Coverage '+
+      (r.before==null?'\u2013':r.before+'%')+' \u2192 '+(r.after==null?'\u2013':r.after+'%')+
+      '. Now say what is to be done about it.');
+    location.hash='#ruleset';
   });
   document.querySelectorAll('.vdrop').forEach(b=>b.onclick=()=>{
     unteachPhrase(b.dataset.ref,b.dataset.p);save();rematch();render();
